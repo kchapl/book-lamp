@@ -809,6 +809,17 @@ class PostgresStorage:
             )
             return res.rowcount > 0
 
+    def _lock_reading_queue(self, conn: Any) -> None:
+        """Hold this reader's queue for the rest of the transaction.
+
+        Every path here drops its own row and then renumbers the ones below it,
+        so two that arrive together would each wait on the other's uncommitted
+        delete — a deadlock that rolls one of them back and loses the start. One
+        lock per reader puts them in a queue instead of in a cycle. It is
+        transaction-scoped, so commit or rollback releases it.
+        """
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"reading_list:{self.user_id}"])
+
     def _clear_reading_list_row(self, conn: Any, book_id: int) -> None:
         """Drop a Book from the queue, inside the caller's transaction.
 
@@ -817,6 +828,7 @@ class PostgresStorage:
         are renumbered from one in the same transaction: the CSV export writes
         the position it reads, so a gap would export a rank nobody has.
         """
+        self._lock_reading_queue(conn)
         conn.execute(
             "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
             [self.user_id, book_id],
@@ -834,6 +846,7 @@ class PostgresStorage:
 
     def add_to_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
+            self._lock_reading_queue(conn)
             # Check if already in list
             existing = conn.execute(
                 "SELECT 1 FROM reading_list WHERE user_id = %s AND book_id = %s",
@@ -866,6 +879,7 @@ class PostgresStorage:
     def update_reading_list_order(self, book_ids: list[int]) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
+                self._lock_reading_queue(conn)
                 for i, bid in enumerate(book_ids):
                     conn.execute(
                         "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
@@ -891,6 +905,9 @@ class PostgresStorage:
         overwritten by the stored title the snapshot carries.
         """
         import_count = 0
+        # Books this import started: they leave the queue once the rows are in,
+        # as they do through `add_reading`, so both backends agree.
+        started: set[int] = set()
         with self.pool.connection() as conn:
             with conn.transaction():
                 for item in items:
@@ -1102,7 +1119,13 @@ class PostgresStorage:
                                     ],
                                 )
 
+                        if r_status == IN_PROGRESS_STATUS:
+                            started.add(book_id)
+
                     import_count += 1
+
+                for started_book_id in started:
+                    self._clear_reading_list_row(conn, started_book_id)
         return import_count
 
     def start_reading(self, book_id: int) -> None:

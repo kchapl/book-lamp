@@ -304,6 +304,23 @@ def test_bulk_import_splits_a_combined_title_only_when_asked(pg_storage):
     assert (stored["title"], stored["subtitle"]) == ("Piranesi", "A Novel")
 
 
+def test_bulk_import_removes_a_started_book_from_the_queue(pg_storage):
+    """An imported In Progress Reading leaves the queue, as one added by hand does."""
+    book = pg_storage.add_book(isbn13="9780571324843", title="Waiting", authors=["Someone"])
+    pg_storage.add_to_reading_list(book["id"])
+
+    pg_storage.bulk_import(
+        [
+            {
+                "book": {"isbn13": "9780571324843", "title": "Waiting"},
+                "record": {"status": "In Progress", "start_date": "2024-02-01"},
+            }
+        ]
+    )
+
+    assert pg_storage.get_reading_list() == []
+
+
 def test_bulk_import(pg_storage):
     items = [
         {
