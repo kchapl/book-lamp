@@ -3,11 +3,12 @@
 `authors.name` is UNIQUE, so the same person could be stored twice by a second
 casing or a stray space: production held `Robert HUTCHINSON` beside `Robert
 Hutchinson`, and `Tristan gooley` beside `Tristan Gooley`, each pair two rows and
-two pages. Identity is now the name with its case and whitespace folded away,
-enforced by a unique index on that fold, so no writer can make the second row
-again (`book_lamp.utils.authors.identity` and `PostgresStorage`).
+two pages. Identity is now the name with its case and whitespace folded away
+(`book_lamp.utils.authors.identity`), and every writer goes through
+`PostgresStorage`, which looks an Author up by that fold and stores the first
+spelling it finds.
 
-Two repairs come with the index, because it cannot be created while the
+Two repairs come with the change, because identity cannot be enforced while the
 duplicates are there:
 
 - Rows that differ only by case or whitespace are merged into one Author. The
@@ -26,13 +27,13 @@ is not makes the final delete fail on its foreign key rather than leave a Book
 with no Authors. The two tables are also write-locked for the repair, so nothing
 can link a Book while it is being read.
 
-One window is worth naming: a release's migrations run before the instance
-written for them starts, while the instance they replace is still serving
-(`DEPLOYMENT.md`). That instance looks Authors up by exact name, so a Book it
-creates with a second casing of an existing name fails on the new index and is
-rolled back — a retried request, not damaged data. The alternative, deferring
-the index a release, leaves the duplicate that index prevents open to two workers
-folding different casings at the same moment.
+The unique index on the fold is deliberately left to the next release. A
+release's migrations run before the instance written for them starts, and the
+instance being replaced looks Authors up by their exact name: the index would
+refuse its creates for the seconds the two overlap. Folding in one release and
+enforcing in the next is the two-step deploy `DEPLOYMENT.md` describes, and until
+the index lands the rule is held by the writer, which is where duplicates came
+from.
 
 The 13 other production rows that hold two people in one name (`David Edmonds,
 John Eidinow`) are deliberately left alone. Whether a comma joins two people or
@@ -55,9 +56,8 @@ branch_labels = None
 depends_on = None
 
 #: The fold, kept identical to `book_lamp.utils.authors.identity` and
-#: `PostgresStorage.AUTHOR_IDENTITY_SQL`. The index below uses this exact text,
-#: because PostgreSQL only matches an expression as a conflict target when it is
-#: written the same way.
+#: `PostgresStorage.AUTHOR_IDENTITY_SQL`, so the repair groups names the way the
+#: writer looks them up.
 IDENTITY = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
 
 #: A name that is itself repeated, joined by commas, in whatever case each half
@@ -187,11 +187,8 @@ def upgrade() -> None:
     op.execute("DROP TABLE author_identity")
     _renumber()
 
-    # 3. Now the rule can be enforced rather than trusted to every caller.
-    op.execute(f"CREATE UNIQUE INDEX IF NOT EXISTS authors_identity_key ON authors (({IDENTITY}))")
-
 
 def downgrade() -> None:
     # The merges cannot be undone: which spelling each Book credited before is
-    # not recorded anywhere, so only the rule is removed.
-    op.execute("DROP INDEX IF EXISTS authors_identity_key")
+    # not recorded anywhere. Nothing else is left to undo.
+    pass

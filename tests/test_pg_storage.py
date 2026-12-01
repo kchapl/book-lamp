@@ -2230,35 +2230,3 @@ def test_0013_leaves_two_people_in_one_name_alone(own_database):
     _upgrade_database(own_database, "head")
 
     assert _credits(own_database) == [("9780000000304", 1, "David Edmonds, John Eidinow")]
-
-
-def test_0013_refuses_a_second_casing_afterwards(own_database):
-    """The rule is enforced by the database, not trusted to each caller."""
-    _upgrade_database(own_database, "head")
-
-    with psycopg.connect(own_database) as conn:
-        conn.execute("INSERT INTO authors (name) VALUES ('Tristan Gooley')")
-        with pytest.raises(psycopg.errors.UniqueViolation):
-            conn.execute("INSERT INTO authors (name) VALUES ('TRISTAN  GOOLEY')")
-
-
-def test_0013_fails_a_second_casing_cleanly_for_the_old_instance(own_database):
-    """A create from the instance being replaced fails without damaging anything.
-
-    Migrations run before the new instance starts, and the old one keeps serving
-    for a few seconds. It inserts an Author with `ON CONFLICT (name)`, which the
-    new index refuses: the request is rolled back, and retrying it against the
-    new instance stores the one Author that was already there.
-    """
-    _upgrade_database(own_database, "0012")
-    with psycopg.connect(own_database) as conn:
-        _write_linked_book(conn, "9780000000305", "Keep Me", [("Tristan Gooley", 1)])
-
-    _upgrade_database(own_database, "head")
-
-    with psycopg.connect(own_database) as conn:
-        with pytest.raises(psycopg.errors.UniqueViolation):
-            conn.execute("INSERT INTO authors (name) VALUES ('Tristan gooley') ON CONFLICT (name) DO NOTHING")
-
-    # Rolled back, not half-written: the Author and its credit are as they were.
-    assert _credits(own_database) == [("9780000000305", 1, "Tristan Gooley")]
