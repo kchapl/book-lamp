@@ -2,7 +2,7 @@ import json
 import logging
 import os
 
-from openai import OpenAI
+from openai import APITimeoutError, OpenAI
 
 logger = logging.getLogger(__name__)
 
@@ -96,8 +96,11 @@ class LLMClient:
                 return data
 
             return []
+        except APITimeoutError as e:
+            # Named with the budget that produced it, so a slow provider can be
+            # told apart from one that refused or returned nonsense.
+            logger.error(f"LLM API timed out after {LLM_TIMEOUT_SECONDS:g}s: {e}", exc_info=True)
+            return []
         except Exception as e:
-            # A timeout lands here too. It is logged with the budget that produced
-            # it, so a slow provider is not mistaken for an unconfigured one.
-            logger.error(f"Error calling LLM API (timeout {LLM_TIMEOUT_SECONDS}s): {e}", exc_info=True)
+            logger.error(f"Error calling LLM API: {e}", exc_info=True)
             return []

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, NamedTuple
 
 from book_lamp.utils.books import full_title
 
@@ -27,6 +27,19 @@ MIN_RATING = 4
 
 # Number of recent liked books to feed into the prompt.
 MAX_LIKED_BOOKS = 5
+
+#: Why a list of recommendations is empty, so the page can say which empty it
+#: is rather than reading as a section that has not finished loading.
+STATE_OK = "ok"
+STATE_NO_LIKED_BOOKS = "no_liked_books"
+STATE_FAILED = "failed"
+
+
+class Recommendations(NamedTuple):
+    """The recommendations to show, and why the list is empty when it is."""
+
+    books: List[Dict[str, Any]]
+    state: str
 
 
 def _is_cache_stale(recommendations: List[Dict[str, Any]]) -> bool:
@@ -90,39 +103,42 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
-def refresh_recommendations(storage: Any, llm_client: Any) -> Optional[List[Dict[str, Any]]]:
-    """Regenerate and cache AI recommendations, returning the new list.
+def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
+    """Regenerate and cache AI recommendations.
 
-    Returns None if there are not enough liked books to generate useful
-    recommendations, or if the LLM call fails.
+    The answer says why the list is empty when it is: there was nothing liked
+    enough to recommend from, or the LLM did not answer.
     """
     liked_books = get_liked_books(storage)
     if not liked_books:
         logger.info("No highly-rated books found; skipping recommendation generation.")
-        return None
+        return Recommendations([], STATE_NO_LIKED_BOOKS)
 
     existing_titles = get_all_known_titles(storage)
     recs = llm_client.generate_recommendations(liked_books, existing_titles)
 
     if not recs:
         logger.warning("LLM returned empty recommendations.")
-        return None
+        return Recommendations([], STATE_FAILED)
 
     storage.save_recommendations(recs)
     logger.info(f"Saved {len(recs)} fresh recommendation(s).")
-    return list(recs)
+    return Recommendations(list(recs), STATE_OK)
 
 
-def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> List[Dict[str, Any]]:
+def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
     """Return cached recommendations, regenerating them if stale.
 
-    This is the primary entry point for the Flask route.
+    This is the primary entry point for the Flask route. A stale list that could
+    not be refreshed is still shown, because the reasons in it do not expire.
     """
     cached: List[Dict[str, Any]] = list(storage.get_recommendations())
     if not _is_cache_stale(cached):
         logger.debug("Returning fresh cached recommendations.")
-        return cached
+        return Recommendations(cached, STATE_OK)
 
     logger.info("Recommendations are stale or missing — refreshing.")
     fresh = refresh_recommendations(storage, llm_client)
-    return fresh if fresh is not None else cached
+    if fresh.books or not cached:
+        return fresh
+    return Recommendations(cached, STATE_OK)

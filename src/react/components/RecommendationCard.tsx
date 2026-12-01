@@ -9,10 +9,9 @@ interface RecommendationCardProps {
 /**
  * A recommendation stated as itself, not as a Book.
  *
- * It has no readings and usually no page: linking one to `/books/<id>` sent the
- * reader to the recommendation's own row id, which is not a Book. The card
- * therefore links only when the ISBN is already in the collection, and always
- * carries the reason the reader was offered it.
+ * A recommendation has no readings and usually no page, so the card links only
+ * when the ISBN is already in the collection — `book_id` is the Book's id, and
+ * is absent otherwise. The reason the reader was offered it always shows.
  */
 const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation }) => {
     const { title, author, isbn13, justification, book_id } = recommendation;

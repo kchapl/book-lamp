@@ -5,25 +5,31 @@ from typing import Any
 from flask import Blueprint, current_app, jsonify
 
 from book_lamp.middleware.auth import authorisation_required
-from book_lamp.services.recommendations import get_liked_books, get_or_refresh_recommendations
+from book_lamp.services.recommendations import (
+    STATE_FAILED,
+    STATE_NO_LIKED_BOOKS,
+    STATE_OK,
+    get_or_refresh_recommendations,
+)
 from book_lamp.services.storage_factory import get_llm_client, get_storage
 from book_lamp.utils.books import normalize_isbn
 
 recommendations_bp = Blueprint("recommendations", __name__)
 
 #: Why the list is empty, so the page can say something rather than nothing.
+#: The other three come from the service, which is what decides them.
 NOT_CONFIGURED = "not_configured"
-NO_LIKED_BOOKS = "no_liked_books"
-FAILED = "failed"
-OK = "ok"
+NO_LIKED_BOOKS = STATE_NO_LIKED_BOOKS
+FAILED = STATE_FAILED
+OK = STATE_OK
 
 
 def _with_book_ids(storage: Any, recommendations: list[dict]) -> list[dict]:
     """Attach the collection's Book id to each recommendation that has one.
 
     A recommendation is a Book the reader does not have, so usually there is no
-    page to open. The page used to link to the recommendation's own row id,
-    which sent the reader to `/books/266` — a recommendation, not a Book.
+    Book to open and no id to give; an id on the record is the recommendation's
+    own row, which is not a Book.
     """
     by_isbn = {
         normalize_isbn(str(book.get("isbn13") or "")): book["id"]
@@ -50,15 +56,13 @@ def api_recommendations():
         return jsonify({"recommendations": [], "state": NOT_CONFIGURED})
 
     try:
-        recommendations = get_or_refresh_recommendations(storage, llm)
+        result = get_or_refresh_recommendations(storage, llm)
     except Exception:
         current_app.logger.exception("Failed to generate recommendations")
         return jsonify({"recommendations": [], "state": FAILED})
 
-    if not recommendations:
-        # Two different empties: nothing liked enough to recommend from, or a
-        # generation that did not answer. The page says which.
-        state = NO_LIKED_BOOKS if not get_liked_books(storage) else FAILED
-        return jsonify({"recommendations": [], "state": state})
+    if not result.books:
+        # The service chose which empty this is; nothing is re-read to ask again.
+        return jsonify({"recommendations": [], "state": result.state})
 
-    return jsonify({"recommendations": _with_book_ids(storage, recommendations), "state": OK})
+    return jsonify({"recommendations": _with_book_ids(storage, result.books), "state": OK})

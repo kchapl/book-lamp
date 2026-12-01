@@ -1,10 +1,8 @@
 /**
  * What the home page says about recommendations.
  *
- * The section used to render a recommendation as if it were a Book, so its link
- * went to `/books/266` — a recommendation id, not a Book — and the reason it was
- * suggested was never shown. When the list was empty the section said nothing at
- * all, which read as a page that had not finished loading.
+ * Each recommendation states its own reason, links only to a Book the collection
+ * holds, and the section says which empty it is when there is nothing to show.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

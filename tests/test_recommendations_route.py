@@ -1,10 +1,8 @@
 """Tests for the /api/recommendations Flask route.
 
-Three defects lived here together: a recommendation was rendered as a Book (so
-its link went to `/books/266`, a recommendation id), nothing was said while the
-refresh ran or when it failed, and the empty list could not say which empty it
-was. These tests pin the answer to the last two, plus the `book_id` the page
-needs to link to a real Book or to none.
+The route answers with the list and a `state` saying why it is empty, and each
+recommendation carries the `book_id` the page needs to link to a Book it holds
+or to none.
 """
 
 from contextlib import contextmanager
@@ -162,8 +160,25 @@ def test_a_hanging_provider_is_bounded_by_the_client_timeout(monkeypatch):
         llm_client.LLMClient()
 
     _, kwargs = openai.call_args
-    assert kwargs["timeout"] == llm_client.LLM_TIMEOUT_SECONDS
-    assert kwargs["max_retries"] == llm_client.LLM_MAX_RETRIES
-    # Gunicorn's default worker timeout is 30 seconds, with no override in the
-    # start command; the whole attempt has to finish inside it.
-    assert kwargs["timeout"] * (kwargs["max_retries"] + 1) < 30
+    # Fails if the client is built without these and inherits the SDK's own 600
+    # seconds with retries, which is longer than the worker that waits for it.
+    assert kwargs["timeout"] is not None
+    assert kwargs["timeout"] <= 20
+    assert kwargs["max_retries"] == 0
+
+
+def test_a_failed_call_is_not_logged_as_a_timeout(monkeypatch, caplog):
+    """Only a timeout is logged with the timeout's name; other errors are not."""
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    from book_lamp.services import llm_client
+
+    with patch("book_lamp.services.llm_client.OpenAI") as openai:
+        client = llm_client.LLMClient()
+    openai.return_value.chat.completions.create.side_effect = RuntimeError("boom")
+    client.client = openai.return_value
+
+    with caplog.at_level("ERROR"):
+        assert client.generate_recommendations([{"title": "Dune", "author": "Herbert"}], []) == []
+
+    assert "boom" in caplog.text
+    assert "timed out" not in caplog.text
