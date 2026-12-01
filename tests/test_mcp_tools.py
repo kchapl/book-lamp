@@ -383,24 +383,24 @@ def _register(client: TestClient) -> str:
     return client_id
 
 
-def _authorize(client: TestClient, client_id: str) -> str:
-    """Start the flow and return the location of this server's consent page."""
+def _authorize_params(client_id: str) -> dict[str, str]:
+    """The query a client sends to /authorize, with a fresh PKCE challenge."""
     verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    return {
+        "client_id": client_id,
+        "response_type": "code",
+        "redirect_uri": REDIRECT_URI,
+        "scope": SCOPE,
+        "state": "state",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
 
-    response = client.get(
-        "/authorize",
-        params={
-            "client_id": client_id,
-            "response_type": "code",
-            "redirect_uri": REDIRECT_URI,
-            "scope": SCOPE,
-            "state": "state",
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        },
-        follow_redirects=False,
-    )
+
+def _authorize(client: TestClient, client_id: str) -> str:
+    """Start the flow and return the location of this server's consent page."""
+    response = client.get("/authorize", params=_authorize_params(client_id), follow_redirects=False)
 
     assert response.status_code == 302, response.text
     return response.headers["location"]
@@ -423,6 +423,66 @@ def test_a_registration_survives_rebuilding_the_server(monkeypatch) -> None:
         consent_url = _authorize(second, client_id)
 
     assert consent_url.startswith(f"{BASE_URL}/")
+
+
+def test_a_registration_we_have_lost_still_reaches_consent(google_app) -> None:
+    """Google re-sends a client ID it never registers twice.
+
+    Its custom apps bind the ID to the Google account and do not call /register
+    again after the app is removed and added, so persisting the store could not
+    carry the registration made before it (issue #415). An ID shaped like the
+    ones this service issues is therefore read as ours rather than refused.
+    """
+    lost = "68013aa8-c11d-40bc-9b0e-b12d04e6333f"
+
+    with TestClient(google_app) as client:
+        # Twice: the first call recovers the registration, the second reads it
+        # back from the store, which drops the redirect flag it was built with.
+        for _ in range(2):
+            consent_url = _authorize(client, lost)
+            consent = client.get(consent_url)
+            # The full journey, not just the redirect: the reader lands on this
+            # server's consent page, which is the step that hands them to Google.
+            assert consent.status_code == 200
+
+
+def test_a_client_id_we_could_not_have_issued_is_still_refused(google_app) -> None:
+    """Only the shape this service mints is accepted; anything else keeps its 400."""
+    with TestClient(google_app) as client:
+        response = client.get(
+            "/authorize",
+            params=_authorize_params("gemini-custom-app"),
+            follow_redirects=False,
+            headers={"accept": "text/html"},
+        )
+
+    assert response.status_code == 400
+    assert "Client Not Registered" in response.text
+
+
+def test_a_recovered_registration_is_stored_not_rebuilt(monkeypatch) -> None:
+    """The recovery is written back, so it happens once rather than on every call.
+
+    Without the row, `/authorize`, `/token` and every refresh log
+    `MCP_CLIENT_REGISTRATION_LOST` again for the same client, and the line the
+    docs point at as the signal becomes noise.
+    """
+    _all_settings(monkeypatch)
+    store = MemoryStore()
+    provider = mcp_server.auth_provider(client_storage=store)
+    lost = "68013aa8-c11d-40bc-9b0e-b12d04e6333f"
+
+    recovered = asyncio.run(provider.get_client(lost))
+
+    assert recovered is not None
+    stored = asyncio.run(store.get(key=lost, collection="mcp-oauth-proxy-clients"))
+    assert stored is not None
+
+    # And the next call finds it instead of recovering again — with the redirect
+    # flag restored, which the store does not keep.
+    found = asyncio.run(provider.get_client(lost))
+    assert found is not None
+    assert found.allow_unregistered_redirect_uris is True  # type: ignore[attr-defined]
 
 
 def test_oauth_state_is_encrypted_with_the_client_secret() -> None:
