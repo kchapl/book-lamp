@@ -590,6 +590,12 @@ class MockStorage:
                         end_date=r_end,
                         rating=record_data.get("rating") or 0,
                     )
+
+                # Whatever the import did to the Reading, an In Progress one means
+                # the Book is not waiting; the same rule as every other path, and
+                # the one Postgres applies to an import.
+                if r_status == IN_PROGRESS_STATUS:
+                    self.remove_from_reading_list(book["id"])
             import_count += 1
         return import_count
 

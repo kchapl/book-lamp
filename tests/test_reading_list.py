@@ -141,3 +141,21 @@ def test_removing_a_book_leaves_the_queue_numbered_from_one():
     queue = storage.get_reading_list()
     assert [item["book_id"] for item in queue] == [second["id"]]
     assert queue[0]["position"] == 1
+
+
+def test_an_imported_in_progress_reading_leaves_the_queue():
+    """The import path applies the rule the other paths do, on both backends."""
+    storage = MockStorage()
+    book = storage.add_book("3333333333333", "Waiting", ["Author 3"])
+    storage.add_to_reading_list(book["id"])
+
+    storage.bulk_import(
+        [
+            {
+                "book": {"isbn13": "3333333333333", "title": "Waiting", "publication_year": 2024},
+                "record": {"status": "In Progress", "start_date": "2024-02-01"},
+            }
+        ]
+    )
+
+    assert storage.get_reading_list() == []

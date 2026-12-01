@@ -1119,6 +1119,9 @@ class PostgresStorage:
                                     ],
                                 )
 
+                        # Whatever the import did to the Reading — inserted it,
+                        # updated it, or found it already there — an In Progress
+                        # one means the Book is not waiting.
                         if r_status == IN_PROGRESS_STATUS:
                             started.add(book_id)
 
