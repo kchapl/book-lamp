@@ -192,6 +192,35 @@ def test_api_create_book_takes_authors_as_a_list(authenticated_client):
     assert body["author"] == "Neil Gaiman, Terry Pratchett"
 
 
+def test_api_create_book_credits_one_author_once(authenticated_client):
+    """A provider that names the same person twice must not double the credit.
+
+    Production stored `Graham Swift, Graham Swift` as one Author's name; the
+    write now folds the repeat away, and by case as well as by exact spelling.
+    """
+    resp = authenticated_client.post(
+        "/api/books",
+        json={
+            "isbn": "9781471171376",
+            "title": "Wish You Were Here",
+            "authors": ["Graham Swift", "Graham Swift"],
+        },
+    )
+    assert resp.status_code == 201
+    assert _json(resp)["authors"] == ["Graham Swift"]
+
+    resp = authenticated_client.post(
+        "/api/books",
+        json={
+            "isbn": "9781471171377",
+            "title": "The Light of Day",
+            "authors": ["Tristan gooley", "Tristan  Gooley", "Terry Pratchett"],
+        },
+    )
+    assert resp.status_code == 201
+    assert _json(resp)["authors"] == ["Tristan gooley", "Terry Pratchett"]
+
+
 def test_api_create_book_refuses_a_title_with_no_author(authenticated_client):
     """At least one Author is an invariant, not something the lookup can supply."""
     resp = authenticated_client.post(

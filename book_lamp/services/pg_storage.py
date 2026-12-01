@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, parse
+from book_lamp.utils.authors import display, identity, one_author_per_name, parse
 from book_lamp.utils.books import (
     Category,
     full_title,
@@ -31,6 +31,11 @@ LOCAL_DEFAULT_POOL_SIZE = 20
 NEON_CONNECTION_TIMEOUT = 10
 MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 1  # seconds
+
+#: How the database folds an Author's name to decide identity. It matches
+#: `book_lamp.utils.authors.identity` and the expression migration 0013 indexes,
+#: so the application and the constraint cannot disagree about who is who.
+AUTHOR_IDENTITY_SQL = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
 
 # Global connection pool initialized from environment
 _pool: Optional[ConnectionPool] = None
@@ -561,28 +566,47 @@ class PostgresStorage:
         return self.get_book_by_id(book_id)  # type: ignore
 
     def _update_book_authors(self, conn: psycopg.Connection[Any], book_id: int, author_names: List[str]) -> None:
-        """Helper to sync the authors table and the ordered book_authors links."""
+        """Sync the authors table and the ordered book_authors links.
+
+        A name repeated within one Book is one Author, and case or stray
+        whitespace does not make a second: a provider that credits the same
+        person twice must not give the reader a doubled name or a second page
+        (see `authors.identity` and migration 0013).
+        """
         # Clear existing links
         conn.execute("DELETE FROM book_authors WHERE book_id = %s", [book_id])
 
-        # position is what every read orders by, so the order the names were
-        # split in survives the write (see migration 0006).
-        for position, name in enumerate(author_names, start=1):
-            # Upsert author
+        # position is what every read orders by, so the order the names arrived
+        # in survives the write (see migration 0006).
+        for position, name in enumerate(one_author_per_name(author_names), start=1):
+            author_id = self._find_or_create_author(conn, name, identity(name))
+            if author_id is None:
+                continue
             conn.execute(
-                "INSERT INTO authors (name) VALUES (%s) ON CONFLICT (name) DO NOTHING",
-                [name],
+                """
+                INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)
+                ON CONFLICT (book_id, author_id) DO UPDATE SET position = EXCLUDED.position
+                """,
+                [book_id, author_id, position],
             )
-            author_row = conn.execute("SELECT id FROM authors WHERE name = %s", [name]).fetchone()
-            if author_row:
-                author_id = author_row["id"]
-                conn.execute(
-                    """
-                    INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)
-                    ON CONFLICT (book_id, author_id) DO UPDATE SET position = EXCLUDED.position
-                    """,
-                    [book_id, author_id, position],
-                )
+
+    def _find_or_create_author(self, conn: psycopg.Connection[Any], name: str, key: str) -> Optional[int]:
+        """The id of this Author, inserting the first spelling of the name.
+
+        Lookup and insert both go through the folded name, so two casings or two
+        spacings reach one row rather than racing to make a second. The unique
+        index from migration 0013 is what makes the insert safe when another
+        writer got there first: it conflicts and the lookup below finds it.
+        """
+        query = f"SELECT id FROM authors WHERE {AUTHOR_IDENTITY_SQL} = %s LIMIT 1"
+        row_raw = conn.execute(query, [key]).fetchone()
+        if not row_raw:
+            conn.execute("INSERT INTO authors (name) VALUES (%s) ON CONFLICT DO NOTHING", [name])
+            row_raw = conn.execute(query, [key]).fetchone()
+        if not row_raw:
+            return None
+        row = cast(Dict[str, Any], row_raw)
+        return int(row["id"])
 
     def update_book(
         self,

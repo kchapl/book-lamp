@@ -6,7 +6,7 @@ that safe: a list is never re-parsed, and a single comma still means
 "Last, First".
 """
 
-from book_lamp.utils.authors import display, matches, parse, slug, sort_key
+from book_lamp.utils.authors import display, identity, matches, one_author_per_name, parse, slug, sort_key
 
 
 def test_parse_reads_a_semicolon_list():
@@ -44,6 +44,21 @@ def test_display_joins_what_a_reader_reads():
     assert display([]) == ""
 
 
+def test_identity_folds_case_and_whitespace_but_not_spelling():
+    """`Tristan gooley` and `Tristan  Gooley` are one Author; `Sara` is not `Sarah`."""
+    assert identity("Tristan Gooley") == identity("tristan gooley") == identity("  Tristan   Gooley ")
+    assert identity("Sara") != identity("Sarah")
+    assert identity("Robert HUTCHINSON") == identity("Robert Hutchinson")
+
+
+def test_one_author_per_name_keeps_the_first_spelling():
+    """A name repeated within one Book is one credit, said the way it was first said."""
+    assert one_author_per_name(["Graham Swift", "Graham Swift"]) == ["Graham Swift"]
+    assert one_author_per_name(["Tristan gooley", "Tristan Gooley"]) == ["Tristan gooley"]
+    assert one_author_per_name(["Neil Gaiman", "Terry Pratchett"]) == ["Neil Gaiman", "Terry Pratchett"]
+    assert one_author_per_name(["", "  "]) == []
+
+
 def test_slug_keeps_its_shape():
     """Author links that have been handed out depend on this exact transform."""
     assert slug("Jane Austen") == "jane-austen"
@@ -51,6 +66,8 @@ def test_slug_keeps_its_shape():
     # Frozen: a comma or a hyphen survives, because it is part of the name.
     assert slug("Austen, Jane") == "austen,-jane"
     assert slug("Saint-Exupéry") == "saint-exupéry"
+    # Stray spacing reaches the same page rather than a second one.
+    assert slug("Tristan  Gooley") == slug("Tristan Gooley") == "tristan-gooley"
     assert slug("") == ""
 
 

@@ -454,6 +454,39 @@ def test_add_reading_again_with_the_same_status_and_start_date(pg_storage):
     assert len(pg_storage.get_readings(book_id=book["id"])) == 2
 
 
+def test_one_book_credits_one_author_once(pg_storage):
+    """A repeated name is one link and one name, the way the splitter now reads it."""
+    book = pg_storage.add_book(
+        isbn13="9781471171376",
+        title="Wish You Were Here",
+        authors=["Graham Swift", "Graham Swift"],
+    )
+
+    assert book["authors"] == ["Graham Swift"]
+    with pg_storage.pool.connection() as conn:
+        links = conn.execute("SELECT author_id, position FROM book_authors WHERE book_id = %s", [book["id"]]).fetchall()
+        names = conn.execute("SELECT name FROM authors").fetchall()
+    assert len(links) == 1
+    assert links[0]["position"] == 1
+    assert [row["name"] for row in names] == ["Graham Swift"]
+
+
+def test_a_second_casing_reuses_the_same_author(pg_storage):
+    """Case and stray whitespace are not spelling: one person, one page."""
+    first = pg_storage.add_book(isbn13="9780000000013", title="One", authors=["Tristan Gooley"])
+    second = pg_storage.add_book(isbn13="9780000000014", title="Two", authors=["Tristan  gooley"])
+
+    with pg_storage.pool.connection() as conn:
+        rows = conn.execute("SELECT id, name FROM authors").fetchall()
+        links = conn.execute("SELECT DISTINCT author_id FROM book_authors").fetchall()
+
+    assert [row["name"] for row in rows] == ["Tristan Gooley"]
+    assert [row["author_id"] for row in links] == [rows[0]["id"]]
+    # The spelling the row already had is what both Books read.
+    assert pg_storage.get_book_by_id(first["id"])["authors"] == ["Tristan Gooley"]
+    assert pg_storage.get_book_by_id(second["id"])["authors"] == ["Tristan Gooley"]
+
+
 def test_settings_round_trip(pg_storage):
     pg_storage.update_setting("theme", "dark")
     pg_storage.update_setting("language", "en-GB")
