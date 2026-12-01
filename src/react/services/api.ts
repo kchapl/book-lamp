@@ -1,4 +1,4 @@
-import type { Book, BookMatch, ReadingListItem, Stats, Job, AuthorPage, PublisherPage, SeriesPage, HistoryFilters, BooksFilters, Reading, AuthStatus, SyncDiagnostics, AppInfo } from '../types';
+import type { Book, BookMatch, ReadingListItem, Stats, Job, AuthorPage, PublisherPage, SeriesPage, HistoryFilters, BooksFilters, Reading, AuthStatus, SyncDiagnostics, AppInfo, Recommendation, RecommendationState } from '../types';
 
 const API_BASE = '/api';
 const UNAUTHORISED_PATH = '/unauthorised';
@@ -131,7 +131,11 @@ export async function getSyncDiagnostics(): Promise<SyncDiagnostics> {
 }
 
 // Recommendations
-export async function getRecommendations(): Promise<{ recommendations: Book[] }> {
+export async function getRecommendations(): Promise<{
+    recommendations: Recommendation[];
+    /** Why the list is empty, when it is. */
+    state: RecommendationState;
+}> {
     return fetchJSON(`${API_BASE}/recommendations`);
 }
 

@@ -1,5 +1,14 @@
-"""Tests for the /api/recommendations Flask route."""
+"""Tests for the /api/recommendations Flask route.
 
+Three defects lived here together: a recommendation was rendered as a Book (so
+its link went to `/books/266`, a recommendation id), nothing was said while the
+refresh ran or when it failed, and the empty list could not say which empty it
+was. These tests pin the answer to the last two, plus the `book_id` the page
+needs to link to a real Book or to none.
+"""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -27,25 +36,34 @@ def _authorise(app):
     return _mock_storage_singleton
 
 
-def test_recommendations_returns_empty_when_no_llm_key(client, monkeypatch):
-    """Without LLM_API_KEY the route should return an empty list and an error hint."""
+@contextmanager
+def _configured_llm():
+    """A client that reports itself configured, whatever it is asked."""
+    with patch("book_lamp.app.get_llm_client") as get_llm:
+        llm = MagicMock()
+        llm.client = MagicMock()
+        get_llm.return_value = llm
+        yield llm
+
+
+def test_recommendations_says_the_feature_is_off_without_an_api_key(client, monkeypatch):
+    """A missing key is a switched-off feature, not a page that never loaded."""
     monkeypatch.delenv("LLM_API_KEY", raising=False)
     _authorise(app)
+
     resp = client.get("/api/recommendations")
+
     assert resp.status_code == 200
     data = resp.get_json()
     assert data["recommendations"] == []
-    assert "LLM_API_KEY" in data.get("error", "")
+    assert data["state"] == "not_configured"
 
 
 def test_recommendations_returns_cached_recs(client, monkeypatch):
     """Cached (fresh) recommendations should be returned without calling the LLM."""
-    from datetime import datetime, timezone
-
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     storage = _authorise(app)
 
-    # Pre-populate the cache
     now = datetime.now(timezone.utc).isoformat()
     storage.recommendations = [
         {
@@ -58,16 +76,94 @@ def test_recommendations_returns_cached_recs(client, monkeypatch):
         }
     ]
 
-    with patch("book_lamp.app.get_llm_client") as mock_get_llm:
-        mock_llm = MagicMock()
-        mock_llm.client = MagicMock()  # Simulate a configured client
-        mock_get_llm.return_value = mock_llm
-
+    with _configured_llm() as llm:
         resp = client.get("/api/recommendations")
 
     assert resp.status_code == 200
     data = resp.get_json()
     assert len(data["recommendations"]) == 1
     assert data["recommendations"][0]["title"] == "Foundation"
+    assert data["state"] == "ok"
     # LLM should not have been called since the cache was fresh
-    mock_llm.generate_recommendations.assert_not_called()
+    llm.generate_recommendations.assert_not_called()
+
+
+def test_a_recommendation_links_only_to_a_book_in_the_collection(client, monkeypatch):
+    """`/books/266` was a recommendation, not a Book; the ISBN decides the link."""
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    storage = _authorise(app)
+    owned = storage.add_book(isbn13="9780553293357", title="Foundation", authors=["Isaac Asimov"])
+
+    now = datetime.now(timezone.utc).isoformat()
+    storage.recommendations = [
+        {
+            "id": 266,
+            "title": "Foundation",
+            "author": "Isaac Asimov",
+            "isbn13": "9780553293357",
+            "justification": "You rated the sequels highly.",
+            "created_at": now,
+        },
+        {
+            "id": 267,
+            "title": "A Book They Do Not Have",
+            "author": "Someone",
+            "isbn13": "9780306406157",
+            "justification": "It shares a mood with what you liked.",
+            "created_at": now,
+        },
+    ]
+
+    with _configured_llm():
+        data = client.get("/api/recommendations").get_json()
+
+    held, unheld = data["recommendations"]
+    assert held["book_id"] == owned["id"]
+    assert unheld["book_id"] is None
+    assert unheld["justification"] == "It shares a mood with what you liked."
+
+
+def test_recommendations_say_they_need_liked_books(client, monkeypatch):
+    """Nothing rated 4 or more is a reason, not an empty section."""
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    storage = _authorise(app)
+    storage.recommendations = []
+
+    with _configured_llm() as llm:
+        llm.generate_recommendations.return_value = []
+        data = client.get("/api/recommendations").get_json()
+
+    assert data["recommendations"] == []
+    assert data["state"] == "no_liked_books"
+
+
+def test_a_generation_that_produced_nothing_is_a_failure(client, monkeypatch):
+    """With liked Books and no answer, the page has to say the attempt failed."""
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    storage = _authorise(app)
+    storage.recommendations = []
+    book = storage.add_book(isbn13="9780441013593", title="Dune", authors=["Frank Herbert"])
+    storage.add_reading(book["id"], "Completed", "2026-09-01", "2026-10-11", rating=5)
+
+    with _configured_llm() as llm:
+        llm.generate_recommendations.return_value = []
+        data = client.get("/api/recommendations").get_json()
+
+    assert data["recommendations"] == []
+    assert data["state"] == "failed"
+
+
+def test_a_hanging_provider_is_bounded_by_the_client_timeout(monkeypatch):
+    """The SDK default (600s, with retries) outlives the worker that is waiting."""
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    from book_lamp.services import llm_client
+
+    with patch("book_lamp.services.llm_client.OpenAI") as openai:
+        llm_client.LLMClient()
+
+    _, kwargs = openai.call_args
+    assert kwargs["timeout"] == llm_client.LLM_TIMEOUT_SECONDS
+    assert kwargs["max_retries"] == llm_client.LLM_MAX_RETRIES
+    # Gunicorn's default worker timeout is 30 seconds, with no override in the
+    # start command; the whole attempt has to finish inside it.
+    assert kwargs["timeout"] * (kwargs["max_retries"] + 1) < 30

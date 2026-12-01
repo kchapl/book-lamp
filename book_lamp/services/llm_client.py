@@ -6,6 +6,18 @@ from openai import OpenAI
 
 logger = logging.getLogger(__name__)
 
+#: How long one generation may take. Gunicorn's default worker timeout is 30
+#: seconds (``DEPLOYMENT.md`` runs it with no override), and a request that
+#: outlives it is killed with no answer at all — the reader sees a skeleton that
+#: never resolves. The SDK's own default is 600 seconds with retries, which is
+#: twenty times the budget this request has. One attempt inside this one fails
+#: visibly, with a message, while there is still time to answer.
+LLM_TIMEOUT_SECONDS = 15.0
+
+#: Retries are deliberately zero: a second attempt would double the wait beyond
+#: what the worker allows, and the page already offers the reader a reason.
+LLM_MAX_RETRIES = 0
+
 
 class LLMClient:
     def __init__(self):
@@ -15,7 +27,12 @@ class LLMClient:
 
         if self.api_key:
             # We use the OpenAI SDK which is compatible with many providers
-            self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
+            self.client = OpenAI(
+                api_key=self.api_key,
+                base_url=self.base_url,
+                timeout=LLM_TIMEOUT_SECONDS,
+                max_retries=LLM_MAX_RETRIES,
+            )
         else:
             logger.warning(
                 "LLM_API_KEY is not set. AI recommendations will be unavailable. "
@@ -80,5 +97,7 @@ class LLMClient:
 
             return []
         except Exception as e:
-            logger.error(f"Error calling LLM API: {e}", exc_info=True)
+            # A timeout lands here too. It is logged with the budget that produced
+            # it, so a slow provider is not mistaken for an unconfigured one.
+            logger.error(f"Error calling LLM API (timeout {LLM_TIMEOUT_SECONDS}s): {e}", exc_info=True)
             return []
