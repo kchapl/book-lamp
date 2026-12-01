@@ -14,7 +14,13 @@ from book_lamp.utils.books import (
     subjects_for_book,
 )
 from book_lamp.utils.reading_status import READING_STATUSES
-from book_lamp.utils.readings import RATED_STATUS, iso_date_string, require_end_date, require_rating
+from book_lamp.utils.readings import (
+    IN_PROGRESS_STATUS,
+    RATED_STATUS,
+    iso_date_string,
+    require_end_date,
+    require_rating,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -373,6 +379,10 @@ class MockStorage:
         }
         self.readings.append(record)
         self.next_reading_id += 1
+        # A Book the reader has started is not one they mean to read, so the
+        # queue row goes with the Reading here too, as `start_reading` does.
+        if status == IN_PROGRESS_STATUS:
+            self.remove_from_reading_list(book_id)
         logger.info(f"READING_RECORD_ADDED: book_id={book_id}, status='{status}', id={record['id']}")
         return record
 
@@ -397,6 +407,10 @@ class MockStorage:
                         "rating": rating,
                     }
                 )
+                # An edit that leaves a Reading In Progress says the Book has been
+                # started, so the queue row goes with it, as on every other path.
+                if status == IN_PROGRESS_STATUS:
+                    self.remove_from_reading_list(record["book_id"])
                 logger.info(f"READING_UPDATED: id={reading_id}, status_change='{old_status}'->'{status}'")
                 return record
         logger.error(f"Reading record with ID {reading_id} not found")
@@ -576,6 +590,12 @@ class MockStorage:
                         end_date=r_end,
                         rating=record_data.get("rating") or 0,
                     )
+
+                # Whatever the import did to the Reading, an In Progress one means
+                # the Book is not waiting; the same rule as every other path, and
+                # the one Postgres applies to an import.
+                if r_status == IN_PROGRESS_STATUS:
+                    self.remove_from_reading_list(book["id"])
             import_count += 1
         return import_count
 
@@ -587,7 +607,7 @@ class MockStorage:
         # 2. Add 'In Progress' record
         from datetime import date
 
-        self.add_reading(book_id=book_id, status="In Progress", start_date=date.today().isoformat())
+        self.add_reading(book_id=book_id, status=IN_PROGRESS_STATUS, start_date=date.today().isoformat())
 
     def get_reading_history(self) -> list[dict[str, Any]]:
         """Retrieve all readings joined with book metadata."""

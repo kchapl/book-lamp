@@ -11,6 +11,9 @@ Reading may carry one. That rule lives here too, for the same reason.
 
 from typing import Any, Dict, Iterable, List, Mapping, Optional
 
+#: The status of a Reading the reader has started but not finished.
+IN_PROGRESS_STATUS = "In Progress"
+
 #: Statuses that end a Reading. A Reading in one of these has stopped.
 ENDING_STATUSES = ("Completed", "Abandoned")
 

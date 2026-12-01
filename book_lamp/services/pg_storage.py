@@ -21,7 +21,7 @@ from book_lamp.utils.books import (
     resolve_subjects,
     subjects_for_book,
 )
-from book_lamp.utils.readings import iso_date_string, require_end_date, require_rating
+from book_lamp.utils.readings import IN_PROGRESS_STATUS, iso_date_string, require_end_date, require_rating
 
 logger = logging.getLogger(__name__)
 
@@ -756,9 +756,14 @@ class PostgresStorage:
             RETURNING *
         """
         with self.pool.connection() as conn:
-            row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
-            if not row_raw:
-                raise Exception("Failed to add reading")
+            with conn.transaction():
+                row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
+                if not row_raw:
+                    raise Exception("Failed to add reading")
+                # A Book the reader has started is not one they mean to read, so
+                # the queue row goes in the same transaction as the Reading.
+                if status == IN_PROGRESS_STATUS:
+                    self._clear_reading_list_row(conn, book_id)
             row = cast(Dict[str, Any], row_raw)
 
         logger.info(f"READING_RECORD_ADDED: book_id={book_id}, status='{status}', id={row['id']}")
@@ -781,10 +786,17 @@ class PostgresStorage:
             RETURNING *
         """
         with self.pool.connection() as conn:
-            row_raw = conn.execute(query, [status, start_date, end_date, rating, reading_id, self.user_id]).fetchone()
-            if not row_raw:
-                raise Exception(f"Reading record with ID {reading_id} not found")
-            row = cast(Dict[str, Any], row_raw)
+            with conn.transaction():
+                row_raw = conn.execute(
+                    query, [status, start_date, end_date, rating, reading_id, self.user_id]
+                ).fetchone()
+                if not row_raw:
+                    raise Exception(f"Reading record with ID {reading_id} not found")
+                row = cast(Dict[str, Any], row_raw)
+                # An edit that leaves a Reading In Progress says the Book has been
+                # started, so the queue row goes with it, as on every other path.
+                if status == IN_PROGRESS_STATUS:
+                    self._clear_reading_list_row(conn, int(row["book_id"]))
 
             logger.info(f"READING_UPDATED: id={reading_id}, status='{status}'")
             return dict(row)
@@ -797,8 +809,44 @@ class PostgresStorage:
             )
             return res.rowcount > 0
 
+    def _lock_reading_queue(self, conn: Any) -> None:
+        """Hold this reader's queue for the rest of the transaction.
+
+        Every path here drops its own row and then renumbers the ones below it,
+        so two that arrive together would each wait on the other's uncommitted
+        delete — a deadlock that rolls one of them back and loses the start. One
+        lock per reader puts them in a queue instead of in a cycle. It is
+        transaction-scoped, so commit or rollback releases it.
+        """
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", [f"reading_list:{self.user_id}"])
+
+    def _clear_reading_list_row(self, conn: Any, book_id: int) -> None:
+        """Drop a Book from the queue, inside the caller's transaction.
+
+        Shared by the ways a reader starts a Book, so the queue and the Reading
+        cannot disagree about which Books are still waiting. The remaining rows
+        are renumbered from one in the same transaction: the CSV export writes
+        the position it reads, so a gap would export a rank nobody has.
+        """
+        self._lock_reading_queue(conn)
+        conn.execute(
+            "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
+            [self.user_id, book_id],
+        )
+        rows = conn.execute(
+            "SELECT book_id FROM reading_list WHERE user_id = %s ORDER BY position ASC",
+            [self.user_id],
+        ).fetchall()
+        for index, row_raw in enumerate(rows):
+            row = cast(Dict[str, Any], row_raw)
+            conn.execute(
+                "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
+                [index + 1, self.user_id, row["book_id"]],
+            )
+
     def add_to_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
+            self._lock_reading_queue(conn)
             # Check if already in list
             existing = conn.execute(
                 "SELECT 1 FROM reading_list WHERE user_id = %s AND book_id = %s",
@@ -824,27 +872,14 @@ class PostgresStorage:
     def remove_from_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute(
-                    "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
-                    [self.user_id, book_id],
-                )
-                # Re-order positions
-                rows = conn.execute(
-                    "SELECT book_id FROM reading_list WHERE user_id = %s ORDER BY position ASC",
-                    [self.user_id],
-                ).fetchall()
-                for i, row_raw in enumerate(rows):
-                    row = cast(Dict[str, Any], row_raw)
-                    conn.execute(
-                        "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
-                        [i + 1, self.user_id, row["book_id"]],
-                    )
+                self._clear_reading_list_row(conn, book_id)
 
             logger.info(f"Successfully removed book {book_id} from reading list (Postgres)")
 
     def update_reading_list_order(self, book_ids: list[int]) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
+                self._lock_reading_queue(conn)
                 for i, bid in enumerate(book_ids):
                     conn.execute(
                         "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
@@ -870,6 +905,9 @@ class PostgresStorage:
         overwritten by the stored title the snapshot carries.
         """
         import_count = 0
+        # Books this import started: they leave the queue once the rows are in,
+        # as they do through `add_reading`, so both backends agree.
+        started: set[int] = set()
         with self.pool.connection() as conn:
             with conn.transaction():
                 for item in items:
@@ -1081,23 +1119,29 @@ class PostgresStorage:
                                     ],
                                 )
 
+                        # Whatever the import did to the Reading — inserted it,
+                        # updated it, or found it already there — an In Progress
+                        # one means the Book is not waiting.
+                        if r_status == IN_PROGRESS_STATUS:
+                            started.add(book_id)
+
                     import_count += 1
+
+                for started_book_id in started:
+                    self._clear_reading_list_row(conn, started_book_id)
         return import_count
 
     def start_reading(self, book_id: int) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
                 # 1. Remove from reading list
-                conn.execute(
-                    "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
-                    [self.user_id, book_id],
-                )
+                self._clear_reading_list_row(conn, book_id)
                 # 2. Add In Progress record
                 from datetime import date
 
                 conn.execute(
                     "INSERT INTO readings (user_id, book_id, status, start_date) VALUES (%s, %s, %s, %s)",
-                    [self.user_id, book_id, "In Progress", date.today().isoformat()],
+                    [self.user_id, book_id, IN_PROGRESS_STATUS, date.today().isoformat()],
                 )
 
     def save_recommendations(self, recommendations: list[dict[str, Any]]) -> None:
