@@ -570,36 +570,78 @@ describe('AddBookPage discover search', () => {
 });
 
 describe('AddBookPage ISBN lookup', () => {
-    it('prefills the form when the lookup returns book details', async () => {
+    it('confirms the found Book in the ISBN section instead of filling the form', async () => {
+        // A scan used to fill a form further down the page and say nothing, so
+        // it read as a scan that did nothing. The answer is a card in view.
         lookup.mockResolvedValue({
             id: 0,
             title: 'The Body Keeps the Score',
+            subtitle: 'Mind, Brain and Body in the Healing of Trauma',
             author: 'Bessel van der Kolk',
             publisher: 'Penguin Books',
             publication_year: 2015,
         });
 
-        renderPage();
+        const { container } = renderPage();
         await doLookup('9780143127741');
 
-        await waitFor(() => {
-            expect(field('title')?.value).toBe('The Body Keeps the Score');
+        const card = await waitFor(() => {
+            const node = container.querySelector('.lookup-card');
+            expect(node).not.toBeNull();
+            return node as HTMLElement;
         });
-        expect(field('author-0')?.value).toBe('Bessel van der Kolk');
+        expect(within(card).getByText('The Body Keeps the Score')).toBeInTheDocument();
+        expect(within(card).getByText(/Mind, Brain and Body/)).toBeInTheDocument();
+        expect(within(card).getByText('Bessel van der Kolk')).toBeInTheDocument();
+        expect(within(card).getByText(/9780143127741/)).toBeInTheDocument();
+        // The card sits in the section the reader is looking at.
+        expect(container.querySelector('.isbn-section .lookup-card')).not.toBeNull();
+        // And the form has not quietly filled behind it.
+        expect(container.querySelector('.add-book-form')).toBeNull();
     });
 
-    it('gives a Book with two Authors a row each', async () => {
+    it('adds the Book as the card states it and opens it', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+            publication_year: 2015,
+        });
+        create.mockResolvedValue({ id: 42, title: 'The Body Keeps the Score' });
+
+        renderToBook();
+        await doLookup('9780143127741');
+        fireEvent.click(await screen.findByText(/add this book/i));
+
+        expect(create).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'The Body Keeps the Score',
+                authors: ['Bessel van der Kolk'],
+                isbn: '9780143127741',
+                publication_year: 2015,
+            })
+        );
+        await waitFor(() => expect(screen.getByText('destination:/books/42')).toBeInTheDocument());
+    });
+
+    it('opens the form prefilled when the reader chooses to edit the details', async () => {
         lookup.mockResolvedValue({
             id: 0,
             title: 'Good Omens',
             authors: ['Neil Gaiman', 'Terry Pratchett'],
-        } as never);
+            isbn13: '9780060853983',
+        });
 
-        renderPage();
+        const { container } = renderPage();
         await doLookup('9780060853983');
+        fireEvent.click(await screen.findByText(/edit details/i));
 
-        await waitFor(() => expect(field('author-0')?.value).toBe('Neil Gaiman'));
+        await waitFor(() => expect(field('title')?.value).toBe('Good Omens'));
+        expect(field('author-0')?.value).toBe('Neil Gaiman');
         expect(field('author-1')?.value).toBe('Terry Pratchett');
+        // The card has handed over, so there is one place to look at once.
+        expect(container.querySelector('.lookup-card')).toBeNull();
     });
 
     it('falls back to manual entry when only partial data is returned', async () => {
@@ -829,6 +871,8 @@ describe('AddBookPage subjects', () => {
 
         const { container } = renderToBook();
         await doLookup('9781529339604');
+        // The lookup confirms on the card; the form is where a detail is changed.
+        fireEvent.click(await screen.findByText(/edit details/i));
         await waitFor(() => expect(field('title')?.value).toBe('A History of England in 100 Places'));
 
         await submit(container);
@@ -847,6 +891,7 @@ describe('AddBookPage subjects', () => {
 
         const { container } = renderToBook();
         await doLookup('9781529339604');
+        fireEvent.click(await screen.findByText(/edit details/i));
         await waitFor(() => expect(field('title')?.value).toBe('A History of England in 100 Places'));
 
         // The reader corrects the ISBN after the answer arrived; its subjects
