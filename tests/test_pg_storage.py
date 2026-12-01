@@ -312,7 +312,7 @@ def test_bulk_import_removes_a_started_book_from_the_queue(pg_storage):
     pg_storage.bulk_import(
         [
             {
-                "book": {"isbn13": "9780571324843", "title": "Waiting"},
+                "book": {"isbn13": "9780571324843", "title": "Waiting", "publication_year": 2024},
                 "record": {"status": "In Progress", "start_date": "2024-02-01"},
             }
         ]
