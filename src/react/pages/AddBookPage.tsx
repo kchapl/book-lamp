@@ -9,7 +9,7 @@ import {
 import AuthorRows from '../components/AuthorRows';
 import { Button, TextField } from '../ui';
 import type { Book, BookMatch } from '../types';
-import { authorsOf } from '../utils/authors';
+import { authorsOf, authorRowsFor } from '../utils/authors';
 import type { Html5Qrcode } from 'html5-qrcode';
 
 /** One row of the discovery list: the candidate, and what the row shows of it. */
@@ -135,7 +135,6 @@ const AddBookPage: React.FC = () => {
     const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
 
     /** Replace the rows with a source's list of names, keeping one blank row. */
-    const fillAuthors = (names: string[]) => setAuthors(names.length > 0 ? names : ['']);
 
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
     const changeIsbn = (value: string) => {
@@ -227,7 +226,7 @@ const AddBookPage: React.FC = () => {
             if (book && (book.title || book.author)) {
                 setTitle(book.title || '');
                 setSubtitle(book.subtitle || '');
-                fillAuthors(authorsOf(book));
+                setAuthors(authorRowsFor(book));
                 setPublisher(book.publisher || '');
                 setYear(book.publication_year ? String(book.publication_year) : '');
             } else {
@@ -271,7 +270,7 @@ const AddBookPage: React.FC = () => {
         if (match.title) setTitle(match.title);
         setSubtitle(match.subtitle || '');
         const matchedAuthors = authorsOf(match);
-        if (matchedAuthors.length > 0) fillAuthors(matchedAuthors);
+        if (matchedAuthors.length > 0) setAuthors(authorRowsFor(match));
         if (match.publisher) setPublisher(match.publisher);
         if (match.publication_year) setYear(String(match.publication_year));
         setMatches([]);

@@ -52,10 +52,12 @@ depends_on = None
 #: written the same way.
 IDENTITY = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
 
-#: A name that is the same name twice, joined by a comma, in whatever case each
-#: half was typed. The group is the name. Read in Python rather than by
-#: PostgreSQL so that the halves are resolved the same way as the list payload.
-DOUBLED = re.compile(r"^(.+?)\s*,\s*\1$", re.IGNORECASE)
+#: A name that is itself repeated, joined by commas, in whatever case each half
+#: was typed. The group is the name. The repetition is written as one or more
+#: halves, because an odd number repeats too: `A, A, A` is still just `A`. Read
+#: in Python rather than by PostgreSQL so the halves resolve the way the list
+#: payload does.
+DOUBLED = re.compile(r"^(.+?)(?:\s*,\s*\1)+$", re.IGNORECASE)
 
 
 def _terminal_name(name: str) -> str:
