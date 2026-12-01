@@ -5,6 +5,9 @@ from unittest.mock import MagicMock
 
 from book_lamp.services.recommendations import (
     CACHE_TTL_DAYS,
+    STATE_FAILED,
+    STATE_NO_LIKED_BOOKS,
+    STATE_OK,
     _is_cache_stale,
     get_all_known_titles,
     get_liked_books,
@@ -132,21 +135,23 @@ def test_get_liked_books_sorted_by_end_date():
 # ---------------------------------------------------------------------------
 
 
-def test_refresh_returns_none_when_no_liked_books():
+def test_refresh_says_when_nothing_was_liked():
     storage = _make_storage()
     llm = _make_llm()
     result = refresh_recommendations(storage, llm)
-    assert result is None
+    assert result.books == []
+    assert result.state == STATE_NO_LIKED_BOOKS
     llm.generate_recommendations.assert_not_called()
 
 
-def test_refresh_returns_none_when_llm_returns_empty():
+def test_refresh_says_when_the_llm_returned_nothing():
     books = [{"id": 1, "title": "Dune", "author": "Herbert"}]
     records = [{"book_id": 1, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
     storage = _make_storage(books=books, records=records)
     llm = _make_llm(recs=[])
     result = refresh_recommendations(storage, llm)
-    assert result is None
+    assert result.books == []
+    assert result.state == STATE_FAILED
     storage.save_recommendations.assert_not_called()
 
 
@@ -164,7 +169,8 @@ def test_refresh_saves_and_returns_recs():
     storage = _make_storage(books=books, records=records)
     llm = _make_llm(recs=new_recs)
     result = refresh_recommendations(storage, llm)
-    assert result == new_recs
+    assert result.books == new_recs
+    assert result.state == STATE_OK
     storage.save_recommendations.assert_called_once_with(new_recs)
 
 
@@ -178,7 +184,8 @@ def test_returns_cache_when_fresh():
     storage = _make_storage(cached_recs=cached)
     llm = _make_llm()
     result = get_or_refresh_recommendations(storage, llm)
-    assert result == cached
+    assert result.books == cached
+    assert result.state == STATE_OK
     llm.generate_recommendations.assert_not_called()
 
 
@@ -198,7 +205,8 @@ def test_refreshes_when_stale():
     storage = _make_storage(books=books, records=records, cached_recs=old_recs)
     llm = _make_llm(recs=new_recs)
     result = get_or_refresh_recommendations(storage, llm)
-    assert result == new_recs
+    assert result.books == new_recs
+    assert result.state == STATE_OK
 
 
 def test_returns_stale_cache_when_refresh_fails():
@@ -207,4 +215,5 @@ def test_returns_stale_cache_when_refresh_fails():
     storage = _make_storage(cached_recs=old_recs)
     llm = _make_llm(recs=[])  # LLM returns nothing
     result = get_or_refresh_recommendations(storage, llm)
-    assert result == old_recs
+    assert result.books == old_recs
+    assert result.state == STATE_OK

@@ -461,6 +461,59 @@ button {
     font-size: var(--md-sys-typescale-body-medium-size);
 }
 
+/* A recommendation is not a Book: it is a suggestion with a reason, so it reads
+   as a placard rather than as an exhibit on a plinth. */
+.recommendation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--bl-space-5);
+}
+
+.recommendation-card {
+    display: block;
+    padding: var(--bl-space-5);
+    background-color: var(--md-sys-color-surface-container-high);
+    border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 40%, transparent);
+    border-radius: var(--md-sys-shape-corner-large);
+    color: inherit;
+    text-decoration: none;
+}
+
+a.recommendation-card:hover {
+    background-color: var(--md-sys-color-surface-container-highest);
+}
+
+.recommendation-title {
+    margin: 0;
+    font-size: var(--md-sys-typescale-title-medium-size);
+    font-weight: 500;
+    line-height: 1.3;
+}
+
+.recommendation-author,
+.recommendation-isbn {
+    margin: var(--bl-space-1) 0 0;
+    color: var(--md-sys-color-on-surface-variant);
+    font-size: var(--md-sys-typescale-body-medium-size);
+}
+
+.recommendation-reason {
+    margin: var(--bl-space-3) 0 0;
+    font-size: var(--md-sys-typescale-body-medium-size);
+    line-height: 1.5;
+}
+
+.recommendation-in-collection {
+    margin: var(--bl-space-3) 0 0;
+    color: var(--md-sys-color-primary);
+    font-size: var(--md-sys-typescale-label-medium-size);
+}
+
+.recommendations-note {
+    margin: var(--bl-space-2) 0 var(--bl-space-4);
+    color: var(--md-sys-color-on-surface-variant);
+}
+
 .job-indicator {
     position: sticky;
     top: 72px;
