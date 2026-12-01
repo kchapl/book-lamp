@@ -26,6 +26,14 @@ is not makes the final delete fail on its foreign key rather than leave a Book
 with no Authors. The two tables are also write-locked for the repair, so nothing
 can link a Book while it is being read.
 
+One window is worth naming: a release's migrations run before the instance
+written for them starts, while the instance they replace is still serving
+(`DEPLOYMENT.md`). That instance looks Authors up by exact name, so a Book it
+creates with a second casing of an existing name fails on the new index and is
+rolled back — a retried request, not damaged data. The alternative, deferring
+the index a release, leaves the duplicate that index prevents open to two workers
+folding different casings at the same moment.
+
 The 13 other production rows that hold two people in one name (`David Edmonds,
 John Eidinow`) are deliberately left alone. Whether a comma joins two people or
 belongs to one name cannot be decided from the string, so the reader has to say,
@@ -132,8 +140,10 @@ def _move_links(bind: Any, loser_id: int, survivor_id: int) -> None:
 def upgrade() -> None:
     # Nothing may link a Book while the rows are read and the losers deleted.
     # EXCLUSIVE blocks writers and leaves readers alone, and it is held to the end
-    # of the migration.
-    op.execute("LOCK TABLE authors, book_authors IN EXCLUSIVE MODE")
+    # of the migration. The tables are named in the order a writer takes them
+    # (its links first, then the Author they name), so a writer that started first
+    # finishes before this waits, rather than each waiting on the other.
+    op.execute("LOCK TABLE book_authors, authors IN EXCLUSIVE MODE")
     bind = op.get_bind()
 
     # 1. A name that repeats itself is that one name.

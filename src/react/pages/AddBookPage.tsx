@@ -134,8 +134,6 @@ const AddBookPage: React.FC = () => {
     /** The Authors the reader has actually named, in the order they typed them. */
     const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
 
-    /** Replace the rows with a source's list of names, keeping one blank row. */
-
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
     const changeIsbn = (value: string) => {
         isbnRef.current = value;
