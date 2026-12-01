@@ -185,6 +185,11 @@ def _a_registration_we_could_have_issued(client_id: str) -> bool:
     return True
 
 
+#: The name carried by a client rebuilt for a lost registration. It is stored, so
+#: it is how a later lookup tells such a client from one that registered itself.
+RECOVERED_CLIENT_NAME = "book-lamp: recovered registration"
+
+
 class BookLampGoogleProvider(GoogleProvider):
     """Google as the authenticator, tolerant of a registration we have lost.
 
@@ -203,13 +208,22 @@ class BookLampGoogleProvider(GoogleProvider):
 
     async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:
         client = await super().get_client(client_id)
-        if client is not None:
-            return client
-        if not _a_registration_we_could_have_issued(client_id):
-            return None
+        if client is None:
+            if not _a_registration_we_could_have_issued(client_id):
+                return None
+            return await self._recover(client_id)
+        if client.client_name == RECOVERED_CLIENT_NAME:
+            # The flag is excluded from what the store keeps, so a client read
+            # back from it is given the flag again rather than refused.
+            return client.model_copy(update={"allow_unregistered_redirect_uris": True})
+        return client
 
-        # Built the way FastMCP builds its own fallback client for an upstream ID,
-        # so a redirect pattern configured later still applies to this one.
+    async def _recover(self, client_id: str) -> ProxyDCRClient:
+        """Rebuild the client for a registration this store no longer has.
+
+        Built the way FastMCP builds its own fallback client for an upstream ID,
+        so a redirect pattern configured later still applies to this one.
+        """
         recovered = ProxyDCRClient(
             client_id=client_id,
             client_secret=None,
@@ -224,6 +238,9 @@ class BookLampGoogleProvider(GoogleProvider):
             application_type="web",
             allowed_redirect_uri_patterns=self._allowed_client_redirect_uris,
             allow_unregistered_redirect_uris=True,
+            # Kept, because it is how a later lookup recognises this client as a
+            # recovered one: the flag above does not survive the store.
+            client_name=RECOVERED_CLIENT_NAME,
         )
         # Kept, so the recovery happens once: the next /authorize, /token or
         # refresh finds the row instead of rebuilding the client and logging again.

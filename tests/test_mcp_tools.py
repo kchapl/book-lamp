@@ -436,12 +436,14 @@ def test_a_registration_we_have_lost_still_reaches_consent(google_app) -> None:
     lost = "68013aa8-c11d-40bc-9b0e-b12d04e6333f"
 
     with TestClient(google_app) as client:
-        consent_url = _authorize(client, lost)
-        consent = client.get(consent_url)
-
-    # The full journey, not just the redirect: the reader lands on this server's
-    # consent page, which is the step that hands them to Google.
-    assert consent.status_code == 200
+        # Twice: the first call recovers the registration, the second reads it
+        # back from the store, which drops the redirect flag it was built with.
+        for _ in range(2):
+            consent_url = _authorize(client, lost)
+            consent = client.get(consent_url)
+            # The full journey, not just the redirect: the reader lands on this
+            # server's consent page, which is the step that hands them to Google.
+            assert consent.status_code == 200
 
 
 def test_a_client_id_we_could_not_have_issued_is_still_refused(google_app) -> None:
@@ -475,8 +477,12 @@ def test_a_recovered_registration_is_stored_not_rebuilt(monkeypatch) -> None:
     assert recovered is not None
     stored = asyncio.run(store.get(key=lost, collection="mcp-oauth-proxy-clients"))
     assert stored is not None
-    # And the next call finds it instead of recovering again.
-    assert asyncio.run(provider.get_client(lost)) is not None
+
+    # And the next call finds it instead of recovering again — with the redirect
+    # flag restored, which the store does not keep.
+    found = asyncio.run(provider.get_client(lost))
+    assert found is not None
+    assert found.allow_unregistered_redirect_uris is True  # type: ignore[attr-defined]
 
 
 def test_oauth_state_is_encrypted_with_the_client_secret() -> None:
