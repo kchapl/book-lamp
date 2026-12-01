@@ -383,24 +383,24 @@ def _register(client: TestClient) -> str:
     return client_id
 
 
-def _authorize(client: TestClient, client_id: str) -> str:
-    """Start the flow and return the location of this server's consent page."""
+def _authorize_params(client_id: str) -> dict[str, str]:
+    """The query a client sends to /authorize, with a fresh PKCE challenge."""
     verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    return {
+        "client_id": client_id,
+        "response_type": "code",
+        "redirect_uri": REDIRECT_URI,
+        "scope": SCOPE,
+        "state": "state",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }
 
-    response = client.get(
-        "/authorize",
-        params={
-            "client_id": client_id,
-            "response_type": "code",
-            "redirect_uri": REDIRECT_URI,
-            "scope": SCOPE,
-            "state": "state",
-            "code_challenge": challenge,
-            "code_challenge_method": "S256",
-        },
-        follow_redirects=False,
-    )
+
+def _authorize(client: TestClient, client_id: str) -> str:
+    """Start the flow and return the location of this server's consent page."""
+    response = client.get("/authorize", params=_authorize_params(client_id), follow_redirects=False)
 
     assert response.status_code == 302, response.text
     return response.headers["location"]
@@ -446,27 +446,37 @@ def test_a_registration_we_have_lost_still_reaches_consent(google_app) -> None:
 
 def test_a_client_id_we_could_not_have_issued_is_still_refused(google_app) -> None:
     """Only the shape this service mints is accepted; anything else keeps its 400."""
-    verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-
     with TestClient(google_app) as client:
         response = client.get(
             "/authorize",
-            params={
-                "client_id": "gemini-custom-app",
-                "response_type": "code",
-                "redirect_uri": REDIRECT_URI,
-                "scope": SCOPE,
-                "state": "state",
-                "code_challenge": challenge,
-                "code_challenge_method": "S256",
-            },
+            params=_authorize_params("gemini-custom-app"),
             follow_redirects=False,
             headers={"accept": "text/html"},
         )
 
     assert response.status_code == 400
     assert "Client Not Registered" in response.text
+
+
+def test_a_recovered_registration_is_stored_not_rebuilt(monkeypatch) -> None:
+    """The recovery is written back, so it happens once rather than on every call.
+
+    Without the row, `/authorize`, `/token` and every refresh log
+    `MCP_CLIENT_REGISTRATION_LOST` again for the same client, and the line the
+    docs point at as the signal becomes noise.
+    """
+    _all_settings(monkeypatch)
+    store = MemoryStore()
+    provider = mcp_server.auth_provider(client_storage=store)
+    lost = "68013aa8-c11d-40bc-9b0e-b12d04e6333f"
+
+    recovered = asyncio.run(provider.get_client(lost))
+
+    assert recovered is not None
+    stored = asyncio.run(store.get(key=lost, collection="mcp-oauth-proxy-clients"))
+    assert stored is not None
+    # And the next call finds it instead of recovering again.
+    assert asyncio.run(provider.get_client(lost)) is not None
 
 
 def test_oauth_state_is_encrypted_with_the_client_secret() -> None:

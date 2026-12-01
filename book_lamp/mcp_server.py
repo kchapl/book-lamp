@@ -170,11 +170,13 @@ def oauth_state_lifespan(store: Any):
 
 
 def _a_registration_we_could_have_issued(client_id: str) -> bool:
-    """Whether this ID has the shape FastMCP's client registration mints.
+    """Whether this ID has the shape of the registrations this service issues.
 
     Registrations are ``uuid4`` strings (see ``mcp.server.auth.handlers.register``),
-    so a UUID is an ID this service handed out at some point. Anything else is not
-    ours to accept, and keeps the refusal it has always had.
+    so a UUID is *shaped* like one of ours. Anybody can make a UUID up, so this is
+    a shape check and not proof of anything: it only keeps an ID of an entirely
+    different kind out. What protects the reading log is PKCE plus the Google
+    sign-in having to be the configured reader, as it is for any registration.
     """
     try:
         uuid.UUID(client_id)
@@ -193,9 +195,10 @@ class BookLampGoogleProvider(GoogleProvider):
     operator action could clear the ID still being sent.
 
     An unknown ID shaped like one we issue is read as a registration this store
-    has lost rather than a client to turn away. That gives up nothing: the client
-    is public, PKCE still applies, and access is decided by the Google sign-in
-    being the one configured reader — registration was never the gate.
+    has lost rather than a client to turn away. That gives up nothing: /register
+    is already open to any caller, so this accepts exactly what a registration
+    would have granted, PKCE still applies, and the reader's Google sign-in is
+    what decides access.
     """
 
     async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:
@@ -205,8 +208,9 @@ class BookLampGoogleProvider(GoogleProvider):
         if not _a_registration_we_could_have_issued(client_id):
             return None
 
-        logger.info(f"MCP_CLIENT_REGISTRATION_LOST: accepting unknown client_id={client_id} as our own")
-        return ProxyDCRClient(
+        # Built the way FastMCP builds its own fallback client for an upstream ID,
+        # so a redirect pattern configured later still applies to this one.
+        recovered = ProxyDCRClient(
             client_id=client_id,
             client_secret=None,
             # The registered redirect belongs to the client Gemini used; the
@@ -215,11 +219,17 @@ class BookLampGoogleProvider(GoogleProvider):
             grant_types=["authorization_code", "refresh_token"],
             # Without the scopes the request fails with invalid_scope instead of
             # reaching the consent page.
-            scope=" ".join(READER_SCOPES),
+            scope=self._default_scope_str,
             token_endpoint_auth_method="none",
             application_type="web",
+            allowed_redirect_uri_patterns=self._allowed_client_redirect_uris,
             allow_unregistered_redirect_uris=True,
         )
+        # Kept, so the recovery happens once: the next /authorize, /token or
+        # refresh finds the row instead of rebuilding the client and logging again.
+        await self._client_store.put(key=client_id, value=recovered)
+        logger.info(f"MCP_CLIENT_REGISTRATION_LOST: recovered unknown client_id={client_id} and stored it")
+        return recovered
 
 
 def auth_provider(client_storage: Any) -> GoogleProvider:

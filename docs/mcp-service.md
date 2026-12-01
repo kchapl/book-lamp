@@ -170,10 +170,12 @@ client ID to the Google account: re-adding the app sends the same ID again, so
 it cannot clear a registration the service has lost. The service therefore
 accepts an unknown client ID whose shape is the one it issues — a UUID, which is
 what FastMCP's registration mints — and logs `MCP_CLIENT_REGISTRATION_LOST`
-when it does. That gives up nothing: the client is public, PKCE still applies,
-and access is decided by the Google sign-in being `BOOK_LAMP_USER_EMAIL`, not by
-having registered. A client ID that is *not* that shape is still refused, and is
-some other client rather than Gemini.
+when it does, then stores what it rebuilt so the recovery is logged once rather
+than on every request. That gives up nothing: `/register` is open to any caller
+anyway, the client is public, PKCE still applies, and access is decided by the
+Google sign-in being `BOOK_LAMP_USER_EMAIL`, not by having registered. A client
+ID that is *not* that shape is still refused; anyone can write a UUID, so that
+refusal says the shape is wrong, not who is asking.
 
 **Gemini asks for consent again after every deploy.** It should not: OAuth state
 is persistent. Repeated consent points at the same lost-registration causes
