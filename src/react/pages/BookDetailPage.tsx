@@ -107,15 +107,6 @@ const ReadingForm: React.FC<ReadingFormProps> = ({
     );
 };
 
-/**
- * The Author rows the edit form starts with.
- *
- * A Book's Authors are a list, so the form gives each name its own row. A
- * payload that predates the list carries only the display string; that one
- * name still gets a row, so old data can be edited rather than blocked.
- */
-const authorRows = authorRowsFor;
-
 const BookDetailPage: React.FC = () => {
     const { bookId } = useParams<{ bookId: string }>();
     const navigate = useNavigate();
@@ -466,7 +457,7 @@ const BookDetailPage: React.FC = () => {
                             onClick={() => {
                                 setEditForm({
                                     ...book,
-                                    authors: authorRows(book),
+                                    authors: authorRowsFor(book),
                                     // The form offers the four labels, so a
                                     // provider spelling opens on the label it
                                     // names rather than on no choice at all.

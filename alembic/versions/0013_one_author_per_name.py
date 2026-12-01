@@ -43,8 +43,11 @@ depends_on = None
 #: written the same way.
 IDENTITY = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
 
-#: A name that is the same name twice, joined by a comma. The group is the name.
-DOUBLED = r"^(.+?)\s*,\s*\1$"
+#: A name that is the same name twice, joined by a comma, in whatever case each
+#: half was typed. `(?i)` is part of the pattern so the filter and the extraction
+#: below read the same rows: a case-sensitive `substring` over a case-insensitive
+#: filter would return NULL for `Graham Swift, graham swift`.
+DOUBLED = r"(?i)^(.+?)\s*,\s*\1$"
 
 
 def _half(column: str = "name") -> str:
@@ -75,26 +78,36 @@ def _renumber() -> None:
 
 
 def upgrade() -> None:
+    # Rows are copied onto a survivor and then deleted, which is only safe while
+    # nobody can link a Book to a losing row in between: deployments run this
+    # migration under an instance that is still serving creates. EXCLUSIVE blocks
+    # writers and leaves readers alone, and it is held to the end of the migration.
+    op.execute("LOCK TABLE authors, book_authors IN EXCLUSIVE MODE")
+
     # 1. A name that repeats itself is that one name. The survivor row is created
     #    first so the links below have something to move onto, whichever of the
     #    two spellings already exists.
     op.execute(f"""
         INSERT INTO authors (name)
-        SELECT {_half()} FROM authors WHERE name ~* '{DOUBLED}'
+        SELECT {_half()} FROM authors WHERE name ~ '{DOUBLED}'
         ON CONFLICT (name) DO NOTHING
         """)
     op.execute(f"""
         INSERT INTO book_authors (book_id, author_id, position)
-        SELECT ba.book_id, single.id, ba.position
-        FROM book_authors ba
-        JOIN authors doubled ON doubled.id = ba.author_id
-        JOIN authors single ON single.name = {_half("doubled.name")}
-        WHERE doubled.name ~* '{DOUBLED}'
+        SELECT book_id, keep_id, MIN(position)
+        FROM (
+            SELECT ba.book_id, single.id AS keep_id, ba.position
+            FROM book_authors ba
+            JOIN authors doubled ON doubled.id = ba.author_id
+            JOIN authors single ON single.name = {_half("doubled.name")}
+            WHERE doubled.name ~ '{DOUBLED}'
+        ) AS moved
+        GROUP BY book_id, keep_id
         ON CONFLICT (book_id, author_id) DO UPDATE
         SET position = LEAST(book_authors.position, EXCLUDED.position)
         """)
-    op.execute(f"DELETE FROM book_authors WHERE author_id IN (SELECT id FROM authors WHERE name ~* '{DOUBLED}')")
-    op.execute(f"DELETE FROM authors WHERE name ~* '{DOUBLED}'")
+    op.execute(f"DELETE FROM book_authors WHERE author_id IN (SELECT id FROM authors WHERE name ~ '{DOUBLED}')")
+    op.execute(f"DELETE FROM authors WHERE name ~ '{DOUBLED}'")
     _renumber()
 
     # 2. Merge the rows the new identity says are one Author. The oldest row
@@ -109,10 +122,14 @@ def upgrade() -> None:
         """)
     op.execute("""
         INSERT INTO book_authors (book_id, author_id, position)
-        SELECT ba.book_id, merged.keep_id, ba.position
-        FROM book_authors ba
-        JOIN author_identity merged ON merged.id = ba.author_id
-        WHERE merged.id <> merged.keep_id
+        SELECT book_id, keep_id, MIN(position)
+        FROM (
+            SELECT ba.book_id, merged.keep_id, ba.position
+            FROM book_authors ba
+            JOIN author_identity merged ON merged.id = ba.author_id
+            WHERE merged.id <> merged.keep_id
+        ) AS moved
+        GROUP BY book_id, keep_id
         ON CONFLICT (book_id, author_id) DO UPDATE
         SET position = LEAST(book_authors.position, EXCLUDED.position)
         """)

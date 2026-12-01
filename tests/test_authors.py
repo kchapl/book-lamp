@@ -80,6 +80,8 @@ def test_matches_compares_the_page_slug():
     # A name stored with doubled spaces was handed out as `tristan--gooley`;
     # those links still have to reach the one page the name has.
     assert matches("Tristan Gooley", "tristan--gooley")
+    # A spaced hyphen slugs to a run of them, and that is the URL the page links.
+    assert matches("Jean - Paul Sartre", "jean---paul-sartre")
 
 
 def test_sort_key_puts_the_surname_first():

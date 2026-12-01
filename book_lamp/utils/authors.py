@@ -120,14 +120,14 @@ def slug(name: str) -> str:
 def matches(name: str, author_slug: str) -> bool:
     """Whether ``name`` is the Author the page at ``author_slug`` is about.
 
-    Runs of hyphens collapse before comparing: `tristan--gooley` was handed out
-    for a name stored with doubled spaces, and those links still have to reach
-    the one page `tristan-gooley` names.
+    Runs of hyphens collapse on both sides: `tristan--gooley` was handed out for
+    a name stored with doubled spaces, and a name with a spaced hyphen
+    (`Jean - Paul Sartre`) slugs to `jean---paul-sartre`. Either way the link has
+    to reach the one page the name has.
     """
     if not author_slug:
         return False
-    requested = re.sub(r"-+", "-", author_slug.strip().lower())
-    return slug(name) == requested
+    return re.sub(r"-+", "-", slug(name)) == re.sub(r"-+", "-", author_slug.strip().lower())
 
 
 def sort_key(name: str) -> Tuple[str, str]:

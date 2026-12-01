@@ -12,7 +12,12 @@ export function authorsOf(source: Pick<Book, 'authors' | 'author'>): string[] {
     return source.authors?.length ? source.authors : source.author ? [source.author] : [];
 }
 
-/** The rows a form starts with, which is never no rows at all. */
+/**
+ * The rows a form starts with, which is never no rows at all.
+ *
+ * A payload that predates the list carries only the display string; that one
+ * name still gets a row, so old data can be edited rather than blocked.
+ */
 export function authorRowsFor(source: Pick<Book, 'authors' | 'author'>): string[] {
     const names = authorsOf(source);
     return names.length > 0 ? names : [''];
