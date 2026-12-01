@@ -80,8 +80,8 @@ def identity(name: str) -> str:
     pages for them. Everything else is spelling, so ``Sara`` and ``Sarah`` stay
     two Authors.
 
-    The Postgres adapter indexes this same fold (migration 0013), so a row it
-    writes and a row the application writes can never disagree about identity.
+    The Postgres adapter folds the same way when it looks an Author up, so a row
+    it writes and a name held in the application agree about identity.
     """
     return " ".join(str(name).split()).lower()
 

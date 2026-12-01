@@ -33,8 +33,9 @@ MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 1  # seconds
 
 #: How the database folds an Author's name to decide identity. It matches
-#: `book_lamp.utils.authors.identity` and the expression migration 0013 indexes,
-#: so the application and the constraint cannot disagree about who is who.
+#: `book_lamp.utils.authors.identity`, so a row written here and a name held in
+#: the application agree about who is who. A lookup folds both sides with this,
+#: because Python's `lower()` and PostgreSQL's disagree on some input.
 AUTHOR_IDENTITY_SQL = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
 
 #: The same fold applied to a parameter. Both sides of the comparison are folded
@@ -598,10 +599,14 @@ class PostgresStorage:
         """The id of this Author, inserting the first spelling of the name.
 
         Lookup and insert both go through the folded name, so two casings or two
-        spacings reach one row rather than racing to make a second. The unique
-        index from migration 0013 is what makes the insert safe when another
-        writer got there first: it conflicts and the lookup below finds it. Failing
-        that, the write stops — an Author is an invariant, not something to drop.
+        spacings reach the one row that exists. The writer is what holds that rule
+        for now: the unique index on the fold is to ship once every instance folds
+        names (see `DEPLOYMENT.md`), and until it does, two creates of one new name
+        in different casings at the same instant can still make two rows, which a
+        repair merges as migration 0013 does.
+
+        If the insert leaves no row to find, the write stops: an Author is an
+        invariant, not something to drop.
         """
         query = f"SELECT id FROM authors WHERE {AUTHOR_IDENTITY_SQL} = {AUTHOR_IDENTITY_PARAM_SQL} LIMIT 1"
         row_raw = conn.execute(query, [name]).fetchone()
