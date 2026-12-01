@@ -14,7 +14,9 @@ Run it with `python -m book_lamp.mcp_server`, which needs the `mcp` extra.
 
 from __future__ import annotations
 
+import logging
 import os
+import uuid
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Dict, List, Optional, Union
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -23,16 +25,21 @@ import asyncpg
 from cryptography.fernet import Fernet
 from fastmcp import FastMCP
 from fastmcp.server.auth.jwt_issuer import derive_jwt_key
+from fastmcp.server.auth.oauth_proxy.models import ProxyDCRClient
 from fastmcp.server.auth.providers.google import GoogleProvider
 from fastmcp.server.dependencies import get_access_token
 from key_value.aio.stores.postgresql import PostgreSQLStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp.server.auth.provider import OAuthClientInformationFull
+from pydantic import AnyUrl
 
 from book_lamp.services.mock_storage import MockStorage
 from book_lamp.services.pg_storage import PostgresStorage
 from book_lamp.services.storage_factory import _mock_storage_singleton, is_test_mode
 from book_lamp.utils.books import normalize_isbn
 from book_lamp.utils.readings import filter_reading_log, sort_reading_log
+
+logger = logging.getLogger(__name__)
 
 Storage = Union[MockStorage, PostgresStorage]
 
@@ -162,13 +169,66 @@ def oauth_state_lifespan(store: Any):
     return lifespan
 
 
+def _a_registration_we_could_have_issued(client_id: str) -> bool:
+    """Whether this ID has the shape FastMCP's client registration mints.
+
+    Registrations are ``uuid4`` strings (see ``mcp.server.auth.handlers.register``),
+    so a UUID is an ID this service handed out at some point. Anything else is not
+    ours to accept, and keeps the refusal it has always had.
+    """
+    try:
+        uuid.UUID(client_id)
+    except ValueError:
+        return False
+    return True
+
+
+class BookLampGoogleProvider(GoogleProvider):
+    """Google as the authenticator, tolerant of a registration we have lost.
+
+    Google's custom apps register once and then bind that client ID to the
+    Google account: removing and re-adding the app sends the same ID again, and
+    it never calls ``/register`` a second time. Moving the OAuth store (ADR-0006)
+    therefore could not carry Gemini's existing registration with it, and no
+    operator action could clear the ID still being sent.
+
+    An unknown ID shaped like one we issue is read as a registration this store
+    has lost rather than a client to turn away. That gives up nothing: the client
+    is public, PKCE still applies, and access is decided by the Google sign-in
+    being the one configured reader — registration was never the gate.
+    """
+
+    async def get_client(self, client_id: str) -> Optional[OAuthClientInformationFull]:
+        client = await super().get_client(client_id)
+        if client is not None:
+            return client
+        if not _a_registration_we_could_have_issued(client_id):
+            return None
+
+        logger.info(f"MCP_CLIENT_REGISTRATION_LOST: accepting unknown client_id={client_id} as our own")
+        return ProxyDCRClient(
+            client_id=client_id,
+            client_secret=None,
+            # The registered redirect belongs to the client Gemini used; the
+            # authorization request's own URI is what the flow follows.
+            redirect_uris=[AnyUrl("http://localhost")],
+            grant_types=["authorization_code", "refresh_token"],
+            # Without the scopes the request fails with invalid_scope instead of
+            # reaching the consent page.
+            scope=" ".join(READER_SCOPES),
+            token_endpoint_auth_method="none",
+            application_type="web",
+            allow_unregistered_redirect_uris=True,
+        )
+
+
 def auth_provider(client_storage: Any) -> GoogleProvider:
     """Google as the authenticator, behind a proxy that speaks MCP's OAuth.
 
     The storage is required so it cannot be built without the lifespan that sets
     it up, which is what makes an unreachable database fail startup.
     """
-    return GoogleProvider(
+    return BookLampGoogleProvider(
         client_id=_required(CLIENT_ID_ENV),
         client_secret=_required(CLIENT_SECRET_ENV),
         base_url=_required(BASE_URL_ENV),

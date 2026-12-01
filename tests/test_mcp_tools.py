@@ -425,6 +425,50 @@ def test_a_registration_survives_rebuilding_the_server(monkeypatch) -> None:
     assert consent_url.startswith(f"{BASE_URL}/")
 
 
+def test_a_registration_we_have_lost_still_reaches_consent(google_app) -> None:
+    """Google re-sends a client ID it never registers twice.
+
+    Its custom apps bind the ID to the Google account and do not call /register
+    again after the app is removed and added, so persisting the store could not
+    carry the registration made before it (issue #415). An ID shaped like the
+    ones this service issues is therefore read as ours rather than refused.
+    """
+    lost = "68013aa8-c11d-40bc-9b0e-b12d04e6333f"
+
+    with TestClient(google_app) as client:
+        consent_url = _authorize(client, lost)
+        consent = client.get(consent_url)
+
+    # The full journey, not just the redirect: the reader lands on this server's
+    # consent page, which is the step that hands them to Google.
+    assert consent.status_code == 200
+
+
+def test_a_client_id_we_could_not_have_issued_is_still_refused(google_app) -> None:
+    """Only the shape this service mints is accepted; anything else keeps its 400."""
+    verifier = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+
+    with TestClient(google_app) as client:
+        response = client.get(
+            "/authorize",
+            params={
+                "client_id": "gemini-custom-app",
+                "response_type": "code",
+                "redirect_uri": REDIRECT_URI,
+                "scope": SCOPE,
+                "state": "state",
+                "code_challenge": challenge,
+                "code_challenge_method": "S256",
+            },
+            follow_redirects=False,
+            headers={"accept": "text/html"},
+        )
+
+    assert response.status_code == 400
+    assert "Client Not Registered" in response.text
+
+
 def test_oauth_state_is_encrypted_with_the_client_secret() -> None:
     """The same secret reopens the store; a different one cannot read the value."""
     underlying = MemoryStore()

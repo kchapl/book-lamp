@@ -164,12 +164,16 @@ missing section means one of them is unmet rather than something to wait for. Th
 heading also varies: **Custom apps** in Google's help, **Custom apps for Spark**
 on some screens.
 
-**Gemini says "Client Not Registered".** The client ID it sends is not in the
-service's OAuth store. Registrations and upstream tokens are kept in Book Lamp's
-Postgres database, so they normally survive deploys and idle spin-downs. If the
-database was reset, or `BOOK_LAMP_MCP_CLIENT_SECRET` changed and the old rows can
-no longer be decrypted, remove the custom app in Gemini and add it again to
-register a fresh client.
+**Gemini says "Client Not Registered".** It should not, and removing and
+re-adding the custom app is not the fix. Google registers once and binds that
+client ID to the Google account: re-adding the app sends the same ID again, so
+it cannot clear a registration the service has lost. The service therefore
+accepts an unknown client ID whose shape is the one it issues — a UUID, which is
+what FastMCP's registration mints — and logs `MCP_CLIENT_REGISTRATION_LOST`
+when it does. That gives up nothing: the client is public, PKCE still applies,
+and access is decided by the Google sign-in being `BOOK_LAMP_USER_EMAIL`, not by
+having registered. A client ID that is *not* that shape is still refused, and is
+some other client rather than Gemini.
 
 **Gemini asks for consent again after every deploy.** It should not: OAuth state
 is persistent. Repeated consent points at the same lost-registration causes

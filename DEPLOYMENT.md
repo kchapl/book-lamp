@@ -226,13 +226,15 @@ setting is missing. That is intended; there is no fallback reader.
 `BOOK_LAMP_USER_EMAIL`, or that address has never signed in to the app, so no
 `users` row exists for it. Sign in to Book Lamp once with that account.
 
-**Gemini shows "Client Not Registered"** — the client ID Gemini sends is not in
-the OAuth store. Client registrations and upstream tokens are persisted in
-`mcp_oauth_state` and survive deploys and idle spin-downs (ADR-0006), so this
-means the database was reset or `BOOK_LAMP_MCP_CLIENT_SECRET` changed and the old
-rows can no longer be decrypted. Remove the custom app in Gemini and add it again
-to register a new client. If it recurs on every deploy, check that `DATABASE_URL`
-points at the same database and that the service is not recreating the table.
+**Gemini shows "Client Not Registered"** — removing and re-adding the custom app
+does not fix this: Google binds the client ID it registered to the Google
+account and sends the same one again, so a registration the service has lost
+stays lost. The service accepts an unknown client ID whose shape is the one it
+issues (a UUID) and logs `MCP_CLIENT_REGISTRATION_LOST`; anything else is
+refused. If the ID in the message is not a UUID, it is a different client, not
+Gemini. Registrations and upstream tokens still live in `mcp_oauth_state` and
+survive deploys and idle spin-downs (ADR-0006); its row count says whether
+tokens are landing, not whether a registration persisted.
 
 **Gemini asks for consent again after every deploy** — it should not: the store
 is persistent. Repeated consent means the registration is being lost, so check
