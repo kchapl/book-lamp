@@ -56,6 +56,50 @@ def test_reading_list_mock_storage():
     assert len(records) == 0
 
 
+def test_an_in_progress_reading_takes_the_book_off_the_list():
+    """The queue holds Books not yet started, so starting one empties its slot.
+
+    Adding the Reading is how the Book Detail page records a start, so it has to
+    do what `start_reading` does; otherwise a Book is queued and being read at
+    once, which CONTEXT.md rules out.
+    """
+    storage = MockStorage()
+    book = storage.add_book("3333333333333", "Book 3", "Author 3")
+    storage.add_to_reading_list(book["id"])
+
+    storage.add_reading(book_id=book["id"], status="In Progress", start_date="2026-11-01")
+
+    assert storage.get_reading_list() == []
+
+
+def test_a_finished_reading_leaves_the_book_queued_for_a_later_read():
+    """A Completed or Abandoned Reading can be historic; the queue is not."""
+    storage = MockStorage()
+    book = storage.add_book("4444444444444", "Book 4", "Author 4")
+    storage.add_to_reading_list(book["id"])
+
+    storage.add_reading(book_id=book["id"], status="Completed", start_date="2026-11-01", end_date="2026-11-02")
+
+    assert [item["book_id"] for item in storage.get_reading_list()] == [book["id"]]
+
+
+def test_the_reading_list_route_drops_a_book_once_its_reading_starts(authenticated_client):
+    from book_lamp.app import get_storage
+
+    storage = get_storage()
+    book = storage.add_book(isbn13="9780241181346", title="The Spy and the Traitor", authors=["Ben Macintyre"])
+    storage.add_to_reading_list(book["id"])
+
+    response = authenticated_client.post(
+        f"/api/books/{book['id']}/readings",
+        json={"status": "In Progress", "start_date": "2026-11-01"},
+    )
+
+    assert response.status_code in (200, 201), response.get_json()
+    listed = authenticated_client.get("/api/reading-list").get_json()["books"]
+    assert [item["id"] for item in listed] == []
+
+
 def test_removing_a_book_leaves_the_queue_numbered_from_one():
     storage = MockStorage()
     first = storage.add_book("8888888888888", "Book 8", "Author 8")

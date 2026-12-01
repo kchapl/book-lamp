@@ -14,7 +14,13 @@ from book_lamp.utils.books import (
     subjects_for_book,
 )
 from book_lamp.utils.reading_status import READING_STATUSES
-from book_lamp.utils.readings import RATED_STATUS, iso_date_string, require_end_date, require_rating
+from book_lamp.utils.readings import (
+    IN_PROGRESS_STATUS,
+    RATED_STATUS,
+    iso_date_string,
+    require_end_date,
+    require_rating,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -373,6 +379,10 @@ class MockStorage:
         }
         self.readings.append(record)
         self.next_reading_id += 1
+        # A Book the reader has started is not one they mean to read, so the
+        # queue row goes with the Reading here too, as `start_reading` does.
+        if status == IN_PROGRESS_STATUS:
+            self.remove_from_reading_list(book_id)
         logger.info(f"READING_RECORD_ADDED: book_id={book_id}, status='{status}', id={record['id']}")
         return record
 
@@ -587,7 +597,7 @@ class MockStorage:
         # 2. Add 'In Progress' record
         from datetime import date
 
-        self.add_reading(book_id=book_id, status="In Progress", start_date=date.today().isoformat())
+        self.add_reading(book_id=book_id, status=IN_PROGRESS_STATUS, start_date=date.today().isoformat())
 
     def get_reading_history(self) -> list[dict[str, Any]]:
         """Retrieve all readings joined with book metadata."""

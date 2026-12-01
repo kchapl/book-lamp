@@ -21,7 +21,7 @@ from book_lamp.utils.books import (
     resolve_subjects,
     subjects_for_book,
 )
-from book_lamp.utils.readings import iso_date_string, require_end_date, require_rating
+from book_lamp.utils.readings import IN_PROGRESS_STATUS, iso_date_string, require_end_date, require_rating
 
 logger = logging.getLogger(__name__)
 
@@ -756,9 +756,14 @@ class PostgresStorage:
             RETURNING *
         """
         with self.pool.connection() as conn:
-            row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
-            if not row_raw:
-                raise Exception("Failed to add reading")
+            with conn.transaction():
+                row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
+                if not row_raw:
+                    raise Exception("Failed to add reading")
+                # A Book the reader has started is not one they mean to read, so
+                # the queue row goes in the same transaction as the Reading.
+                if status == IN_PROGRESS_STATUS:
+                    self._clear_reading_list_row(conn, book_id)
             row = cast(Dict[str, Any], row_raw)
 
         logger.info(f"READING_RECORD_ADDED: book_id={book_id}, status='{status}', id={row['id']}")
@@ -796,6 +801,17 @@ class PostgresStorage:
                 [reading_id, self.user_id],
             )
             return res.rowcount > 0
+
+    def _clear_reading_list_row(self, conn: Any, book_id: int) -> None:
+        """Drop a Book from the queue, inside the caller's transaction.
+
+        Shared by the two ways a reader starts a Book, so the queue and the
+        Reading cannot disagree about which Books are still waiting.
+        """
+        conn.execute(
+            "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
+            [self.user_id, book_id],
+        )
 
     def add_to_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
@@ -1088,16 +1104,13 @@ class PostgresStorage:
         with self.pool.connection() as conn:
             with conn.transaction():
                 # 1. Remove from reading list
-                conn.execute(
-                    "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
-                    [self.user_id, book_id],
-                )
+                self._clear_reading_list_row(conn, book_id)
                 # 2. Add In Progress record
                 from datetime import date
 
                 conn.execute(
                     "INSERT INTO readings (user_id, book_id, status, start_date) VALUES (%s, %s, %s, %s)",
-                    [self.user_id, book_id, "In Progress", date.today().isoformat()],
+                    [self.user_id, book_id, IN_PROGRESS_STATUS, date.today().isoformat()],
                 )
 
     def save_recommendations(self, recommendations: list[dict[str, Any]]) -> None:

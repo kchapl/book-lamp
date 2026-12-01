@@ -372,6 +372,27 @@ def test_start_reading(pg_storage):
     assert records[0]["status"] == "In Progress"
 
 
+def test_an_in_progress_reading_takes_the_book_off_the_list(pg_storage):
+    """Writing the Reading and clearing the queue row are one act, one transaction."""
+    book = pg_storage.add_book(isbn13="9780000000007", title="Book 7", authors=["Author 7"])
+    pg_storage.add_to_reading_list(book["id"])
+
+    pg_storage.add_reading(book_id=book["id"], status="In Progress", start_date="2026-11-01")
+
+    assert pg_storage.get_reading_list() == []
+    assert [reading["status"] for reading in pg_storage.get_readings(book_id=book["id"])] == ["In Progress"]
+
+
+def test_a_finished_reading_leaves_the_book_queued_for_a_later_read(pg_storage):
+    """Completed and Abandoned can be historic, so they do not touch the queue."""
+    book = pg_storage.add_book(isbn13="9780000000008", title="Book 8", authors=["Author 8"])
+    pg_storage.add_to_reading_list(book["id"])
+
+    pg_storage.add_reading(book_id=book["id"], status="Completed", start_date="2026-11-01", end_date="2026-11-02")
+
+    assert [item["book_id"] for item in pg_storage.get_reading_list()] == [book["id"]]
+
+
 def test_add_reading_again_with_the_same_status_and_start_date(pg_storage):
     """A second Reading may match the first and must still be a second Reading.
 
