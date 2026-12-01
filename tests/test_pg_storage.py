@@ -383,6 +383,33 @@ def test_an_in_progress_reading_takes_the_book_off_the_list(pg_storage):
     assert [reading["status"] for reading in pg_storage.get_readings(book_id=book["id"])] == ["In Progress"]
 
 
+def test_starting_a_book_leaves_the_queue_numbered_from_one(pg_storage):
+    """The CSV export writes the position it reads, so a gap would export a rank."""
+    first = pg_storage.add_book(isbn13="9780000000021", title="First", authors=["Author"])
+    second = pg_storage.add_book(isbn13="9780000000022", title="Second", authors=["Author"])
+    pg_storage.add_to_reading_list(first["id"])
+    pg_storage.add_to_reading_list(second["id"])
+
+    pg_storage.add_reading(book_id=first["id"], status="In Progress", start_date="2026-11-01")
+
+    queue = pg_storage.get_reading_list()
+    assert [item["book_id"] for item in queue] == [second["id"]]
+    assert queue[0]["position"] == 1
+
+
+def test_editing_a_reading_to_in_progress_takes_the_book_off_the_list(pg_storage):
+    """The rule is about the pair, not the path that wrote it."""
+    book = pg_storage.add_book(isbn13="9780000000023", title="Book", authors=["Author"])
+    pg_storage.add_to_reading_list(book["id"])
+    reading = pg_storage.add_reading(
+        book_id=book["id"], status="Abandoned", start_date="2026-01-01", end_date="2026-01-05"
+    )
+
+    pg_storage.update_reading(reading_id=reading["id"], status="In Progress", start_date="2026-11-01", end_date=None)
+
+    assert pg_storage.get_reading_list() == []
+
+
 def test_a_finished_reading_leaves_the_book_queued_for_a_later_read(pg_storage):
     """Completed and Abandoned can be historic, so they do not touch the queue."""
     book = pg_storage.add_book(isbn13="9780000000008", title="Book 8", authors=["Author 8"])

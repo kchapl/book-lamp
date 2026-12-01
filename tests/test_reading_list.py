@@ -72,6 +72,35 @@ def test_an_in_progress_reading_takes_the_book_off_the_list():
     assert storage.get_reading_list() == []
 
 
+def test_starting_a_book_leaves_the_queue_numbered_from_one():
+    """The CSV export writes the position it reads, so a gap would export a rank."""
+    storage = MockStorage()
+    first = storage.add_book("5555555555555", "Book 5", "Author 5")
+    second = storage.add_book("6666666666666", "Book 6", "Author 6")
+    storage.add_to_reading_list(first["id"])
+    storage.add_to_reading_list(second["id"])
+
+    storage.add_reading(book_id=first["id"], status="In Progress", start_date="2026-11-01")
+
+    queue = storage.get_reading_list()
+    assert [item["book_id"] for item in queue] == [second["id"]]
+    assert queue[0]["position"] == 1
+
+
+def test_editing_a_reading_to_in_progress_takes_the_book_off_the_list():
+    """The rule is about the pair, not the path that wrote it."""
+    storage = MockStorage()
+    book = storage.add_book("7777777777777", "Book 7", "Author 7")
+    storage.add_to_reading_list(book["id"])
+    reading = storage.add_reading(
+        book_id=book["id"], status="Abandoned", start_date="2026-01-01", end_date="2026-01-05"
+    )
+
+    storage.update_reading(reading_id=reading["id"], status="In Progress", start_date="2026-11-01", end_date=None)
+
+    assert storage.get_reading_list() == []
+
+
 def test_a_finished_reading_leaves_the_book_queued_for_a_later_read():
     """A Completed or Abandoned Reading can be historic; the queue is not."""
     storage = MockStorage()
@@ -95,7 +124,7 @@ def test_the_reading_list_route_drops_a_book_once_its_reading_starts(authenticat
         json={"status": "In Progress", "start_date": "2026-11-01"},
     )
 
-    assert response.status_code in (200, 201), response.get_json()
+    assert response.status_code == 201, response.get_json()
     listed = authenticated_client.get("/api/reading-list").get_json()["books"]
     assert [item["id"] for item in listed] == []
 

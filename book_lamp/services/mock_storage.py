@@ -407,6 +407,10 @@ class MockStorage:
                         "rating": rating,
                     }
                 )
+                # An edit that leaves a Reading In Progress says the Book has been
+                # started, so the queue row goes with it, as on every other path.
+                if status == IN_PROGRESS_STATUS:
+                    self.remove_from_reading_list(record["book_id"])
                 logger.info(f"READING_UPDATED: id={reading_id}, status_change='{old_status}'->'{status}'")
                 return record
         logger.error(f"Reading record with ID {reading_id} not found")

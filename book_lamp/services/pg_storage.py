@@ -786,10 +786,17 @@ class PostgresStorage:
             RETURNING *
         """
         with self.pool.connection() as conn:
-            row_raw = conn.execute(query, [status, start_date, end_date, rating, reading_id, self.user_id]).fetchone()
-            if not row_raw:
-                raise Exception(f"Reading record with ID {reading_id} not found")
-            row = cast(Dict[str, Any], row_raw)
+            with conn.transaction():
+                row_raw = conn.execute(
+                    query, [status, start_date, end_date, rating, reading_id, self.user_id]
+                ).fetchone()
+                if not row_raw:
+                    raise Exception(f"Reading record with ID {reading_id} not found")
+                row = cast(Dict[str, Any], row_raw)
+                # An edit that leaves a Reading In Progress says the Book has been
+                # started, so the queue row goes with it, as on every other path.
+                if status == IN_PROGRESS_STATUS:
+                    self._clear_reading_list_row(conn, int(row["book_id"]))
 
             logger.info(f"READING_UPDATED: id={reading_id}, status='{status}'")
             return dict(row)
@@ -805,13 +812,25 @@ class PostgresStorage:
     def _clear_reading_list_row(self, conn: Any, book_id: int) -> None:
         """Drop a Book from the queue, inside the caller's transaction.
 
-        Shared by the two ways a reader starts a Book, so the queue and the
-        Reading cannot disagree about which Books are still waiting.
+        Shared by the ways a reader starts a Book, so the queue and the Reading
+        cannot disagree about which Books are still waiting. The remaining rows
+        are renumbered from one in the same transaction: the CSV export writes
+        the position it reads, so a gap would export a rank nobody has.
         """
         conn.execute(
             "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
             [self.user_id, book_id],
         )
+        rows = conn.execute(
+            "SELECT book_id FROM reading_list WHERE user_id = %s ORDER BY position ASC",
+            [self.user_id],
+        ).fetchall()
+        for index, row_raw in enumerate(rows):
+            row = cast(Dict[str, Any], row_raw)
+            conn.execute(
+                "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
+                [index + 1, self.user_id, row["book_id"]],
+            )
 
     def add_to_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
@@ -840,21 +859,7 @@ class PostgresStorage:
     def remove_from_reading_list(self, book_id: int) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute(
-                    "DELETE FROM reading_list WHERE user_id = %s AND book_id = %s",
-                    [self.user_id, book_id],
-                )
-                # Re-order positions
-                rows = conn.execute(
-                    "SELECT book_id FROM reading_list WHERE user_id = %s ORDER BY position ASC",
-                    [self.user_id],
-                ).fetchall()
-                for i, row_raw in enumerate(rows):
-                    row = cast(Dict[str, Any], row_raw)
-                    conn.execute(
-                        "UPDATE reading_list SET position = %s WHERE user_id = %s AND book_id = %s",
-                        [i + 1, self.user_id, row["book_id"]],
-                    )
+                self._clear_reading_list_row(conn, book_id)
 
             logger.info(f"Successfully removed book {book_id} from reading list (Postgres)")
 
