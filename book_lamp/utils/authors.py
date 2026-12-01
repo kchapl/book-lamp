@@ -21,6 +21,7 @@ Two rules keep the list authoritative:
 :func:`sort_key` is how a shelf of Books is ordered by surname.
 """
 
+import re
 from typing import Iterable, List, Tuple
 
 
@@ -117,10 +118,16 @@ def slug(name: str) -> str:
 
 
 def matches(name: str, author_slug: str) -> bool:
-    """Whether ``name`` is the Author the page at ``author_slug`` is about."""
+    """Whether ``name`` is the Author the page at ``author_slug`` is about.
+
+    Runs of hyphens collapse before comparing: `tristan--gooley` was handed out
+    for a name stored with doubled spaces, and those links still have to reach
+    the one page `tristan-gooley` names.
+    """
     if not author_slug:
         return False
-    return slug(name) == author_slug.strip().lower()
+    requested = re.sub(r"-+", "-", author_slug.strip().lower())
+    return slug(name) == requested
 
 
 def sort_key(name: str) -> Tuple[str, str]:

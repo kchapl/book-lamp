@@ -77,6 +77,9 @@ def test_matches_compares_the_page_slug():
     assert matches("Jane Austen", "JANE-AUSTEN")
     assert not matches("Jane Austen", "neil-gaiman")
     assert not matches("Jane Austen", "")
+    # A name stored with doubled spaces was handed out as `tristan--gooley`;
+    # those links still have to reach the one page the name has.
+    assert matches("Tristan Gooley", "tristan--gooley")
 
 
 def test_sort_key_puts_the_surname_first():

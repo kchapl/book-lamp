@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, identity, one_author_per_name, parse
+from book_lamp.utils.authors import display, one_author_per_name, parse
 from book_lamp.utils.books import (
     Category,
     full_title,
@@ -36,6 +36,12 @@ RETRY_BACKOFF_BASE = 1  # seconds
 #: `book_lamp.utils.authors.identity` and the expression migration 0013 indexes,
 #: so the application and the constraint cannot disagree about who is who.
 AUTHOR_IDENTITY_SQL = r"lower(btrim(regexp_replace(name, '\s+', ' ', 'g')))"
+
+#: The same fold applied to a parameter. Both sides of the comparison are folded
+#: by PostgreSQL, because Python's `str.lower()` and the database's `lower()` can
+#: disagree (they read a final capital sigma differently), and a key folded on
+#: one side only would miss the row it just inserted.
+AUTHOR_IDENTITY_PARAM_SQL = r"lower(btrim(regexp_replace(%s, '\s+', ' ', 'g')))"
 
 # Global connection pool initialized from environment
 _pool: Optional[ConnectionPool] = None
@@ -579,9 +585,7 @@ class PostgresStorage:
         # position is what every read orders by, so the order the names arrived
         # in survives the write (see migration 0006).
         for position, name in enumerate(one_author_per_name(author_names), start=1):
-            author_id = self._find_or_create_author(conn, name, identity(name))
-            if author_id is None:
-                continue
+            author_id = self._find_or_create_author(conn, name)
             conn.execute(
                 """
                 INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)
@@ -590,21 +594,22 @@ class PostgresStorage:
                 [book_id, author_id, position],
             )
 
-    def _find_or_create_author(self, conn: psycopg.Connection[Any], name: str, key: str) -> Optional[int]:
+    def _find_or_create_author(self, conn: psycopg.Connection[Any], name: str) -> int:
         """The id of this Author, inserting the first spelling of the name.
 
         Lookup and insert both go through the folded name, so two casings or two
         spacings reach one row rather than racing to make a second. The unique
         index from migration 0013 is what makes the insert safe when another
-        writer got there first: it conflicts and the lookup below finds it.
+        writer got there first: it conflicts and the lookup below finds it. Failing
+        that, the write stops — an Author is an invariant, not something to drop.
         """
-        query = f"SELECT id FROM authors WHERE {AUTHOR_IDENTITY_SQL} = %s LIMIT 1"
-        row_raw = conn.execute(query, [key]).fetchone()
+        query = f"SELECT id FROM authors WHERE {AUTHOR_IDENTITY_SQL} = {AUTHOR_IDENTITY_PARAM_SQL} LIMIT 1"
+        row_raw = conn.execute(query, [name]).fetchone()
         if not row_raw:
             conn.execute("INSERT INTO authors (name) VALUES (%s) ON CONFLICT DO NOTHING", [name])
-            row_raw = conn.execute(query, [key]).fetchone()
+            row_raw = conn.execute(query, [name]).fetchone()
         if not row_raw:
-            return None
+            raise Exception(f"could not store the Author {name!r}")
         row = cast(Dict[str, Any], row_raw)
         return int(row["id"])
 

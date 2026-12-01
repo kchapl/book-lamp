@@ -6,8 +6,10 @@ import {
     discoverBooks,
     createBook,
 } from '../services/api';
-import { Button, IconButton, TextField } from '../ui';
+import AuthorRows from '../components/AuthorRows';
+import { Button, TextField } from '../ui';
 import type { Book, BookMatch } from '../types';
+import { authorsOf } from '../utils/authors';
 import type { Html5Qrcode } from 'html5-qrcode';
 
 /** One row of the discovery list: the candidate, and what the row shows of it. */
@@ -135,15 +137,6 @@ const AddBookPage: React.FC = () => {
     /** Replace the rows with a source's list of names, keeping one blank row. */
     const fillAuthors = (names: string[]) => setAuthors(names.length > 0 ? names : ['']);
 
-    const setAuthorRow = (index: number, value: string) => {
-        setAuthors((rows) => rows.map((name, position) => (position === index ? value : name)));
-    };
-
-    const addAuthorRow = () => setAuthors((rows) => [...rows, '']);
-
-    const removeAuthorRow = (index: number) =>
-        setAuthors((rows) => (rows.length > 1 ? rows.filter((_, position) => position !== index) : rows));
-
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
     const changeIsbn = (value: string) => {
         isbnRef.current = value;
@@ -234,7 +227,7 @@ const AddBookPage: React.FC = () => {
             if (book && (book.title || book.author)) {
                 setTitle(book.title || '');
                 setSubtitle(book.subtitle || '');
-                fillAuthors(book.authors?.length ? book.authors : book.author ? [book.author] : []);
+                fillAuthors(authorsOf(book));
                 setPublisher(book.publisher || '');
                 setYear(book.publication_year ? String(book.publication_year) : '');
             } else {
@@ -277,7 +270,7 @@ const AddBookPage: React.FC = () => {
         }
         if (match.title) setTitle(match.title);
         setSubtitle(match.subtitle || '');
-        const matchedAuthors = match.authors?.length ? match.authors : match.author ? [match.author] : [];
+        const matchedAuthors = authorsOf(match);
         if (matchedAuthors.length > 0) fillAuthors(matchedAuthors);
         if (match.publisher) setPublisher(match.publisher);
         if (match.publication_year) setYear(String(match.publication_year));
@@ -444,16 +437,13 @@ const AddBookPage: React.FC = () => {
                     const match = found[0];
                     isbnToUse = match.isbn13 as string;
                     applyMatch(match);
-                    const foundAuthors = match.authors?.length
-                        ? match.authors
-                        : match.author
-                          ? [match.author]
-                          : names;
-                    if (foundAuthors.length > 0) fillAuthors(foundAuthors);
+                    // `applyMatch` above already gave the form these names; this
+                    // is the payload for the Book it just matched.
+                    const foundAuthors = authorsOf(match);
                     details = {
                         title: (match.title || details.title || '').trim(),
                         subtitle: match.subtitle || details.subtitle,
-                        authors: foundAuthors,
+                        authors: foundAuthors.length > 0 ? foundAuthors : names,
                         publisher: match.publisher || details.publisher,
                         publication_year: match.publication_year ?? details.publication_year,
                         thumbnail_url: match.thumbnail_url ?? undefined,
@@ -638,29 +628,7 @@ const AddBookPage: React.FC = () => {
                         onValueChange={setSubtitle}
                     />
 
-                    <div className="author-rows">
-                        {authors.map((name, index) => (
-                            <div className="author-row" key={index}>
-                                <TextField
-                                    id={`author-${index}`}
-                                    label={index === 0 ? 'Author' : `Author ${index + 1}`}
-                                    required={index === 0}
-                                    value={name}
-                                    onValueChange={(value) => setAuthorRow(index, value)}
-                                />
-                                {index > 0 && (
-                                    <IconButton
-                                        icon="delete"
-                                        aria-label={`Remove author ${index + 1}`}
-                                        onClick={() => removeAuthorRow(index)}
-                                    />
-                                )}
-                            </div>
-                        ))}
-                        <Button variant="text" icon="plus" onClick={addAuthorRow}>
-                            Add author
-                        </Button>
-                    </div>
+                    <AuthorRows idPrefix="author" authors={authors} onChange={setAuthors} />
                     
                     <TextField
                         id="publisher"

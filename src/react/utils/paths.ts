@@ -14,7 +14,15 @@
 
 /** The server's frozen author rule, also used for publisher segments. */
 export function slug(name: string): string {
-    return name.toLowerCase().replace(/ /g, '-').replace(/\./g, '');
+    // Whitespace collapses first, the way the server folds a name: a name stored
+    // with doubled spaces would otherwise link to `tristan--gooley`, which the
+    // server reads as a different page from `tristan-gooley`.
+    return name
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase()
+        .replace(/ /g, '-')
+        .replace(/\./g, '');
 }
 
 /** The page about one Author. */
