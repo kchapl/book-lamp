@@ -7,7 +7,6 @@ from flask import Blueprint, current_app, jsonify
 from book_lamp.middleware.auth import authorisation_required
 from book_lamp.services.recommendations import (
     STATE_FAILED,
-    STATE_NO_LIKED_BOOKS,
     STATE_OK,
     get_or_refresh_recommendations,
 )
@@ -16,12 +15,10 @@ from book_lamp.utils.books import normalize_isbn
 
 recommendations_bp = Blueprint("recommendations", __name__)
 
-#: Why the list is empty, so the page can say something rather than nothing.
-#: The other three come from the service, which is what decides them.
+#: Why the list is empty, so the page can say something rather than nothing. The
+#: feature being switched off is this route's to know; the other three come from
+#: the service, which is what decides them.
 NOT_CONFIGURED = "not_configured"
-NO_LIKED_BOOKS = STATE_NO_LIKED_BOOKS
-FAILED = STATE_FAILED
-OK = STATE_OK
 
 
 def _with_book_ids(storage: Any, recommendations: list[dict]) -> list[dict]:
@@ -59,10 +56,10 @@ def api_recommendations():
         result = get_or_refresh_recommendations(storage, llm)
     except Exception:
         current_app.logger.exception("Failed to generate recommendations")
-        return jsonify({"recommendations": [], "state": FAILED})
+        return jsonify({"recommendations": [], "state": STATE_FAILED})
 
     if not result.books:
         # The service chose which empty this is; nothing is re-read to ask again.
         return jsonify({"recommendations": [], "state": result.state})
 
-    return jsonify({"recommendations": _with_book_ids(storage, result.books), "state": OK})
+    return jsonify({"recommendations": _with_book_ids(storage, result.books), "state": STATE_OK})
