@@ -73,6 +73,13 @@ and names the Books that fail, so a Book needing attention stops the deploy
 instead of losing its author. See
 `docs/adr/0005-a-books-authors-come-from-the-links.md`.
 
+`0013` follows the same rule for Authors. This release merges the duplicate rows
+production held and folds case and whitespace when looking an Author up; the
+unique index on that fold is left to the next release. The instance being
+replaced looks Authors up by their exact name, so an index shipped now would
+refuse its creates for the seconds the two overlap; the writer holds the rule
+until every instance folds names.
+
 ### Book subtitles (#384)
 
 Migration `0011` adds `books.subtitle` and nothing else. The build command runs

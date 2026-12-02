@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, parse
+from book_lamp.utils.authors import display, one_author_per_name, parse
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -172,7 +172,7 @@ class MockStorage:
 
         # One list and one display string, the string derived from the list, so
         # this adapter and Postgres present a Book's authors the same way.
-        authors = [str(name).strip() for name in authors if str(name).strip()]
+        authors = one_author_per_name(authors)
         # A binding is stored as one of the four labels; a media type or a
         # language code arriving in the field names no binding and is dropped.
         physical_format = resolve_physical_format(physical_format)
@@ -233,7 +233,7 @@ class MockStorage:
     ) -> dict[str, Any]:
         for book in self.books:
             if book["id"] == book_id:
-                authors = [str(name).strip() for name in authors if str(name).strip()]
+                authors = one_author_per_name(authors)
                 # The triple resolves through the one rule, shared with the
                 # Postgres adapter and the import paths (see ADR-0002). An edit
                 # that names a different category replaces the list, so the page

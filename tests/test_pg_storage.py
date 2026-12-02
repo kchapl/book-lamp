@@ -454,6 +454,39 @@ def test_add_reading_again_with_the_same_status_and_start_date(pg_storage):
     assert len(pg_storage.get_readings(book_id=book["id"])) == 2
 
 
+def test_one_book_credits_one_author_once(pg_storage):
+    """A repeated name is one link and one name, the way the splitter now reads it."""
+    book = pg_storage.add_book(
+        isbn13="9781471171376",
+        title="Wish You Were Here",
+        authors=["Graham Swift", "Graham Swift"],
+    )
+
+    assert book["authors"] == ["Graham Swift"]
+    with pg_storage.pool.connection() as conn:
+        links = conn.execute("SELECT author_id, position FROM book_authors WHERE book_id = %s", [book["id"]]).fetchall()
+        names = conn.execute("SELECT name FROM authors").fetchall()
+    assert len(links) == 1
+    assert links[0]["position"] == 1
+    assert [row["name"] for row in names] == ["Graham Swift"]
+
+
+def test_a_second_casing_reuses_the_same_author(pg_storage):
+    """Case and stray whitespace are not spelling: one person, one page."""
+    first = pg_storage.add_book(isbn13="9780000000013", title="One", authors=["Tristan Gooley"])
+    second = pg_storage.add_book(isbn13="9780000000014", title="Two", authors=["Tristan  gooley"])
+
+    with pg_storage.pool.connection() as conn:
+        rows = conn.execute("SELECT id, name FROM authors").fetchall()
+        links = conn.execute("SELECT DISTINCT author_id FROM book_authors").fetchall()
+
+    assert [row["name"] for row in rows] == ["Tristan Gooley"]
+    assert [row["author_id"] for row in links] == [rows[0]["id"]]
+    # The spelling the row already had is what both Books read.
+    assert pg_storage.get_book_by_id(first["id"])["authors"] == ["Tristan Gooley"]
+    assert pg_storage.get_book_by_id(second["id"])["authors"] == ["Tristan Gooley"]
+
+
 def test_settings_round_trip(pg_storage):
     pg_storage.update_setting("theme", "dark")
     pg_storage.update_setting("language", "en-GB")
@@ -1046,7 +1079,7 @@ def test_0010_deletes_the_empty_keyed_duplicate_of_the_real_book(own_database, r
         ("9780441013593", "Dune", None),
     ]
     assert links == 2
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database):
@@ -1076,7 +1109,7 @@ def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database
     # Splitting here would race the instance still writing combined titles, so
     # every stored title stays as it is until the backfill script runs.
     assert rows == {isbn: (title, None) for isbn, title in titles.items()}
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
@@ -1109,7 +1142,7 @@ def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
     assert readings == [(real_id, "Completed", 5)]
     assert queued == [(real_id,)]
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_database):
@@ -1135,7 +1168,7 @@ def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_d
         queued = conn.execute("SELECT book_id, position FROM reading_list").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert queued == [(real_id, 1)]
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
@@ -1194,7 +1227,7 @@ def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
     assert readings == [(real_id, "In Progress")]
     assert queued == []
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_folds_a_reading_logged_against_both_records(own_database):
@@ -1219,7 +1252,7 @@ def test_0010_folds_a_reading_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed", 4)]
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_folds_a_reread_logged_against_both_records(own_database):
@@ -1251,7 +1284,7 @@ def test_0010_folds_a_reread_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
@@ -1284,7 +1317,7 @@ def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Abandoned"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_keeps_a_rating_edited_while_the_fold_runs(own_database):
@@ -1421,7 +1454,7 @@ def test_0010_is_a_no_op_when_no_isbn_less_book_remains(own_database):
         books = conn.execute("SELECT isbn13, title FROM books").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert books == [("9780008644833", "The Spy in the Archive")]
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
@@ -1475,7 +1508,7 @@ def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "In Progress")]
     assert duplicate == 0
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_0010_refuses_when_an_edit_changes_the_real_books_isbn_mid_migration(own_database):
@@ -1907,7 +1940,7 @@ def test_0012_adds_the_subject_list_and_leaves_legacy_rows_to_the_read_fallback(
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
 
     assert subjects == []
-    assert stamped == "0012"
+    assert stamped == "0013"
 
 
 def test_a_bulk_refresh_merges_subjects_and_names_the_stored_first(pg_storage):
@@ -2093,3 +2126,107 @@ def test_an_edit_that_keeps_the_category_leaves_the_list_alone(pg_storage, monke
     stored = pg_storage.get_book_by_id(book["id"])
     assert [subject["main"] for subject in stored["subjects"]] == ["FICTION", "MURDER"]
     assert stored["title"] == "A Mystery, Revised"
+
+
+def _write_linked_book(conn, isbn13, title, credits):
+    """A Book at 0012, credited to the given (name, position) pairs."""
+    book_id = conn.execute(
+        "INSERT INTO books (isbn13, title) VALUES (%s, %s) RETURNING id", [isbn13, title]
+    ).fetchone()[0]
+    for name, position in credits:
+        author_id = conn.execute("INSERT INTO authors (name) VALUES (%s) RETURNING id", [name]).fetchone()[0]
+        conn.execute(
+            "INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)",
+            [book_id, author_id, position],
+        )
+
+
+def _credits(url):
+    """Every credit, as (isbn, position, name), in reading order."""
+    with psycopg.connect(url) as conn:
+        return conn.execute("""
+            SELECT b.isbn13, ba.position, a.name
+            FROM book_authors ba
+            JOIN books b ON b.id = ba.book_id
+            JOIN authors a ON a.id = ba.author_id
+            ORDER BY b.isbn13, ba.position
+            """).fetchall()
+
+
+def test_0013_merges_one_name_written_two_ways(own_database):
+    """Production held `Robert Hutchinson` beside `Robert HUTCHINSON`: one Author."""
+    _upgrade_database(own_database, "0012")
+    with psycopg.connect(own_database) as conn:
+        _write_linked_book(
+            conn,
+            "9780000000301",
+            "Two Casings",
+            [("Robert Hutchinson", 1), ("Robert HUTCHINSON", 2)],
+        )
+
+    _upgrade_database(own_database, "head")
+
+    # The oldest row keeps its spelling, and the Book keeps one credit at the
+    # first position either row held.
+    assert _credits(own_database) == [("9780000000301", 1, "Robert Hutchinson")]
+
+
+def test_0013_keeps_the_books_order_after_a_merge(own_database):
+    """Three casings of one name, and another Author after them."""
+    _upgrade_database(own_database, "0012")
+    with psycopg.connect(own_database) as conn:
+        _write_linked_book(
+            conn,
+            "9780000000302",
+            "Three Casings",
+            [
+                ("Jane Austen", 3),
+                ("JANE AUSTEN", 1),
+                ("jane austen", 2),
+                ("Frank Herbert", 4),
+            ],
+        )
+
+    _upgrade_database(own_database, "head")
+
+    assert _credits(own_database) == [
+        ("9780000000302", 1, "Jane Austen"),
+        ("9780000000302", 2, "Frank Herbert"),
+    ]
+
+
+def test_0013_collapses_a_name_the_splitter_doubled(own_database):
+    """`Graham Swift, Graham Swift` is the one name it repeats, however often."""
+    _upgrade_database(own_database, "0012")
+    with psycopg.connect(own_database) as conn:
+        _write_linked_book(
+            conn,
+            "9780000000303",
+            "Doubled",
+            [
+                ("Graham Swift, Graham Swift", 1),
+                ("Graham Swift, Graham Swift, Graham Swift", 2),
+            ],
+        )
+
+    _upgrade_database(own_database, "head")
+
+    # Both halves resolve to the same name, so the Book is left with one credit
+    # rather than none.
+    assert _credits(own_database) == [("9780000000303", 1, "Graham Swift")]
+
+
+def test_0013_leaves_two_people_in_one_name_alone(own_database):
+    """A comma may join two people, and the string cannot say which it is."""
+    _upgrade_database(own_database, "0012")
+    with psycopg.connect(own_database) as conn:
+        _write_linked_book(
+            conn,
+            "9780000000304",
+            "Two People",
+            [("David Edmonds, John Eidinow", 1)],
+        )
+
+    _upgrade_database(own_database, "head")
+
+    assert _credits(own_database) == [("9780000000304", 1, "David Edmonds, John Eidinow")]

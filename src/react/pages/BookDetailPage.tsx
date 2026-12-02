@@ -10,6 +10,8 @@ import {
     addToReadingList,
     removeFromReadingList,
 } from '../services/api';
+import AuthorRows from '../components/AuthorRows';
+import { authorRowsFor } from '../utils/authors';
 import { Button, Dialog, IconButton, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
@@ -105,18 +107,6 @@ const ReadingForm: React.FC<ReadingFormProps> = ({
     );
 };
 
-/**
- * The Author rows the edit form starts with.
- *
- * A Book's Authors are a list, so the form gives each name its own row. A
- * payload that predates the list carries only the display string; that one
- * name still gets a row, so old data can be edited rather than blocked.
- */
-function authorRows(book: Book): string[] {
-    const names = book.authors?.length ? book.authors : book.author ? [book.author] : [];
-    return names.length > 0 ? names : [''];
-}
-
 const BookDetailPage: React.FC = () => {
     const { bookId } = useParams<{ bookId: string }>();
     const navigate = useNavigate();
@@ -190,22 +180,6 @@ const BookDetailPage: React.FC = () => {
             setEditError(err instanceof Error ? err.message : 'Failed to save changes');
         }
     };
-
-    /** Replace one Author row, leaving the other names where they are. */
-    const setAuthorRow = (index: number, name: string) => {
-        const rows = [...(editForm.authors ?? [])];
-        rows[index] = name;
-        setEditForm({ ...editForm, authors: rows });
-    };
-
-    const addAuthorRow = () =>
-        setEditForm({ ...editForm, authors: [...(editForm.authors ?? []), ''] });
-
-    const removeAuthorRow = (index: number) =>
-        setEditForm({
-            ...editForm,
-            authors: (editForm.authors ?? []).filter((_, position) => position !== index),
-        });
 
     const handleDelete = async () => {
         if (!bookId) return;
@@ -317,28 +291,11 @@ const BookDetailPage: React.FC = () => {
                         value={editForm.subtitle || ''}
                         onValueChange={(value) => setEditForm({ ...editForm, subtitle: value })}
                     />
-                    <div className="author-rows">
-                        {(editForm.authors ?? []).map((name, index) => (
-                            <div className="author-row" key={index}>
-                                <TextField
-                                    id={`edit-author-${index}`}
-                                    label={index === 0 ? 'Author' : `Author ${index + 1}`}
-                                    value={name}
-                                    onValueChange={(value) => setAuthorRow(index, value)}
-                                />
-                                {index > 0 && (
-                                    <IconButton
-                                        icon="delete"
-                                        aria-label={`Remove author ${index + 1}`}
-                                        onClick={() => removeAuthorRow(index)}
-                                    />
-                                )}
-                            </div>
-                        ))}
-                        <Button variant="text" icon="plus" onClick={addAuthorRow}>
-                            Add author
-                        </Button>
-                    </div>
+                    <AuthorRows
+                        idPrefix="edit-author"
+                        authors={editForm.authors ?? []}
+                        onChange={(authors) => setEditForm({ ...editForm, authors })}
+                    />
                     <TextField
                         id="edit-isbn"
                         label="ISBN"
@@ -500,7 +457,7 @@ const BookDetailPage: React.FC = () => {
                             onClick={() => {
                                 setEditForm({
                                     ...book,
-                                    authors: authorRows(book),
+                                    authors: authorRowsFor(book),
                                     // The form offers the four labels, so a
                                     // provider spelling opens on the label it
                                     // names rather than on no choice at all.

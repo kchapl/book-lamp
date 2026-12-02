@@ -13,6 +13,13 @@ describe('path helpers', () => {
         );
     });
 
+    it('collapses whitespace, so a doubled space is not a second page', () => {
+        // The server folds whitespace before slugging; a link built with the raw
+        // spacing (`tristan--gooley`) opens an Author page with no Books on it.
+        expect(slug('Tristan  Gooley')).toBe('tristan-gooley');
+        expect(authorPath('Tristan  Gooley')).toBe('/author/tristan-gooley');
+    });
+
     it('survives the punctuation a publisher name carries', () => {
         expect(publisherPath('harper-&-row')).toBe('/publisher/harper-%26-row');
     });

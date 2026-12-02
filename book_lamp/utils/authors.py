@@ -14,12 +14,14 @@ Two rules keep the list authoritative:
   text — contributes one Author per name it actually lists, and
   :func:`parse` is what reads that text.
 - An Author is identified by name (see ``CONTEXT.md``): two spellings are two
-  Authors, each with its own page.
+  Authors, each with its own page. Case and stray whitespace are not spelling,
+  so :func:`identity` folds them away and one person keeps one page.
 
 :func:`slug` and :func:`matches` are how an Author gets a page, and
 :func:`sort_key` is how a shelf of Books is ordered by surname.
 """
 
+import re
 from typing import Iterable, List, Tuple
 
 
@@ -70,6 +72,38 @@ def display(names: Iterable[str]) -> str:
     return ", ".join(cleaned)
 
 
+def identity(name: str) -> str:
+    """The key that decides whether two names are the same Author.
+
+    Case and stray whitespace are not spelling: ``Tristan gooley`` and
+    ``Tristan  Gooley`` are one person, and a Book must not end up with two
+    pages for them. Everything else is spelling, so ``Sara`` and ``Sarah`` stay
+    two Authors.
+
+    The Postgres adapter folds the same way when it looks an Author up, so a row
+    it writes and a name held in the application agree about identity.
+    """
+    return " ".join(str(name).split()).lower()
+
+
+def one_author_per_name(names: Iterable[str]) -> List[str]:
+    """The names with blanks dropped and repeats of one Author folded away.
+
+    The first spelling wins, so a Book keeps the name its source gave first and
+    a provider that credits the same person twice cannot double the credit.
+    """
+    kept: List[str] = []
+    seen: set[str] = set()
+    for name in names:
+        cleaned = str(name).strip()
+        key = identity(cleaned)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kept.append(cleaned)
+    return kept
+
+
 def slug(name: str) -> str:
     """The URL segment that names an Author.
 
@@ -78,14 +112,22 @@ def slug(name: str) -> str:
     """
     if not name:
         return ""
-    return name.lower().replace(" ", "-").replace(".", "")
+    # Collapse whitespace first, so "Tristan  Gooley" reaches the same page as
+    # "Tristan Gooley" (see :func:`identity`).
+    return " ".join(name.split()).lower().replace(" ", "-").replace(".", "")
 
 
 def matches(name: str, author_slug: str) -> bool:
-    """Whether ``name`` is the Author the page at ``author_slug`` is about."""
+    """Whether ``name`` is the Author the page at ``author_slug`` is about.
+
+    Runs of hyphens collapse on both sides: `tristan--gooley` was handed out for
+    a name stored with doubled spaces, and a name with a spaced hyphen
+    (`Jean - Paul Sartre`) slugs to `jean---paul-sartre`. Either way the link has
+    to reach the one page the name has.
+    """
     if not author_slug:
         return False
-    return slug(name) == author_slug.strip().lower()
+    return re.sub(r"-+", "-", slug(name)) == re.sub(r"-+", "-", author_slug.strip().lower())
 
 
 def sort_key(name: str) -> Tuple[str, str]:

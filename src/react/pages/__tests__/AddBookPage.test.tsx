@@ -168,7 +168,7 @@ describe('AddBookPage submit', () => {
         const { container } = renderPage();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Emma');
-        typeInto('author', 'Jane Austen');
+        typeInto('author-0', 'Jane Austen');
         typeInto('isbn', '978-0-14-143960-0');
 
         // A custom element is not a native submit button, so submit the form
@@ -181,11 +181,33 @@ describe('AddBookPage submit', () => {
 
         expect(create).toHaveBeenCalledWith({
             title: 'Emma',
-            author: 'Jane Austen',
+            authors: ['Jane Austen'],
             publisher: undefined,
             publication_year: undefined,
             isbn: '9780141439600',
         });
+    });
+
+    it('gives each Author its own row, so two people are never one name', async () => {
+        // The form used to state Authors as one field holding "A, B", which is a
+        // display string: reading it back turned two people into one Author.
+        create.mockResolvedValue({ id: 7, title: 'Good Omens' });
+
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Good Omens');
+        typeInto('author-0', 'Neil Gaiman');
+        fireEvent.click(button(/add author/i));
+        typeInto('author-1', 'Terry Pratchett');
+        typeInto('isbn', '9780060853983');
+
+        await act(async () => {
+            fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
+        });
+
+        expect(create).toHaveBeenCalledWith(
+            expect.objectContaining({ authors: ['Neil Gaiman', 'Terry Pratchett'] })
+        );
     });
 
     it('finds the ISBN from the title and author when the form has none', async () => {
@@ -199,7 +221,7 @@ describe('AddBookPage submit', () => {
         const { container } = renderPage();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Emma');
-        typeInto('author', 'Jane Austen');
+        typeInto('author-0', 'Jane Austen');
 
         await act(async () => {
             fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
@@ -208,7 +230,7 @@ describe('AddBookPage submit', () => {
         expect(findMatches).toHaveBeenCalledWith('Emma', 'Jane Austen');
         expect(create).toHaveBeenCalledWith({
             title: 'Emma',
-            author: 'Jane Austen',
+            authors: ['Jane Austen'],
             publisher: undefined,
             publication_year: undefined,
             isbn: '9780141439600',
@@ -224,7 +246,7 @@ describe('AddBookPage submit', () => {
         const { container } = renderPage();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Emma');
-        typeInto('author', 'Jane Austen');
+        typeInto('author-0', 'Jane Austen');
 
         await act(async () => {
             fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
@@ -241,7 +263,7 @@ describe('AddBookPage submit', () => {
         const { container } = renderPage();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'A Book That Does Not Exist');
-        typeInto('author', 'Nobody');
+        typeInto('author-0', 'Nobody');
 
         await act(async () => {
             fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
@@ -259,7 +281,7 @@ describe('AddBookPage submit', () => {
         renderPage();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Emma');
-        typeInto('author', 'Jane Austen');
+        typeInto('author-0', 'Jane Austen');
         fireEvent.click(button(/find isbn from title & author/i));
 
         await waitFor(() => {
@@ -563,7 +585,21 @@ describe('AddBookPage ISBN lookup', () => {
         await waitFor(() => {
             expect(field('title')?.value).toBe('The Body Keeps the Score');
         });
-        expect(field('author')?.value).toBe('Bessel van der Kolk');
+        expect(field('author-0')?.value).toBe('Bessel van der Kolk');
+    });
+
+    it('gives a Book with two Authors a row each', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'Good Omens',
+            authors: ['Neil Gaiman', 'Terry Pratchett'],
+        } as never);
+
+        renderPage();
+        await doLookup('9780060853983');
+
+        await waitFor(() => expect(field('author-0')?.value).toBe('Neil Gaiman'));
+        expect(field('author-1')?.value).toBe('Terry Pratchett');
     });
 
     it('falls back to manual entry when only partial data is returned', async () => {
@@ -635,7 +671,7 @@ describe('AddBookPage covers', () => {
         // The lookup knows the cover but not the title, so the reader types it.
         await waitFor(() => expect(field('title')).toBeInTheDocument());
         typeInto('title', 'A History of England in 100 Places');
-        typeInto('author', 'Philip Wilkinson');
+        typeInto('author-0', 'Philip Wilkinson');
 
         // A custom element is not a native submit button, so submit the form
         // itself, as the other add-form tests do.
@@ -682,7 +718,7 @@ describe('AddBookPage covers', () => {
         // closed; the reader opens it to type the details for the new ISBN.
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'A Book');
-        typeInto('author', 'Somebody');
+        typeInto('author-0', 'Somebody');
         await act(async () => {
             fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
         });
@@ -720,7 +756,7 @@ describe('AddBookPage covers', () => {
         await scan('9780306406157');
 
         typeInto('title', 'A Book');
-        typeInto('author', 'Somebody');
+        typeInto('author-0', 'Somebody');
         await act(async () => {
             fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
         });
@@ -751,7 +787,7 @@ describe('AddBookPage covers', () => {
         const { container } = renderToBook();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Piranesi');
-        typeInto('author', 'Susanna Clarke');
+        typeInto('author-0', 'Susanna Clarke');
         fireEvent.click(button(/find isbn from title & author/i));
         await waitFor(() => expect(field('isbn')?.value).toBe('9781635575637'));
 
@@ -837,7 +873,7 @@ describe('AddBookPage subjects', () => {
         const { container } = renderToBook();
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'A History of England in 100 Places');
-        typeInto('author', 'Philip Wilkinson');
+        typeInto('author-0', 'Philip Wilkinson');
         fireEvent.click(button(/find isbn from title & author/i));
         await waitFor(() => expect(field('isbn')?.value).toBe('9781529339604'));
 

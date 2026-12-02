@@ -19,7 +19,10 @@ copy of it.
 
 A person who wrote a Book. A Book has at least one Author, and the order they are
 credited in is the order the source gave them. An Author is identified by name:
-two spellings of a name are two Authors, each with its own page.
+two spellings of a name are two Authors, each with its own page. Case and stray
+whitespace are not spelling — `Tristan gooley` and `Tristan  Gooley` are one
+Author, and one Author keeps one page — so a person is only ever split in two by
+a different name, never by how it was typed.
 
 ## Reading
 

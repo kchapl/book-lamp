@@ -13,7 +13,7 @@ test('adds a Book through the ISBN lookup', async ({ page }) => {
     await page.getByText('Lookup ISBN', { exact: true }).click();
 
     await expect(page.locator('#title input')).toHaveValue('Test Book');
-    await expect(page.locator('#author input')).toHaveValue('Test Author');
+    await expect(page.locator('#author-0 input')).toHaveValue('Test Author');
 
     await page.locator('.add-book-form').getByText('Add Book', { exact: true }).click();
 

@@ -6,8 +6,10 @@ import {
     discoverBooks,
     createBook,
 } from '../services/api';
+import AuthorRows from '../components/AuthorRows';
 import { Button, TextField } from '../ui';
 import type { Book, BookMatch } from '../types';
+import { authorsOf, authorRowsFor } from '../utils/authors';
 import type { Html5Qrcode } from 'html5-qrcode';
 
 /** One row of the discovery list: the candidate, and what the row shows of it. */
@@ -82,7 +84,10 @@ const AddBookPage: React.FC = () => {
     const [isbn, setIsbn] = useState(searchParams.get('isbn') || '');
     const [title, setTitle] = useState('');
     const [subtitle, setSubtitle] = useState('');
-    const [author, setAuthor] = useState('');
+    // Authors are a list, one field each, the way the edit form states them:
+    // a single field holding "A, B" is a display string, and reading it back
+    // turns two people into one (or one person into a doubled name).
+    const [authors, setAuthors] = useState<string[]>(['']);
     const [publisher, setPublisher] = useState('');
     const [year, setYear] = useState('');
     const [isbnError, setIsbnError] = useState<string | null>(null);
@@ -125,6 +130,9 @@ const AddBookPage: React.FC = () => {
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
     const discoverRequest = useRef(0);
     const isbnRef = useRef(isbn);
+
+    /** The Authors the reader has actually named, in the order they typed them. */
+    const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
 
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
     const changeIsbn = (value: string) => {
@@ -216,7 +224,7 @@ const AddBookPage: React.FC = () => {
             if (book && (book.title || book.author)) {
                 setTitle(book.title || '');
                 setSubtitle(book.subtitle || '');
-                setAuthor(book.author || '');
+                setAuthors(authorRowsFor(book));
                 setPublisher(book.publisher || '');
                 setYear(book.publication_year ? String(book.publication_year) : '');
             } else {
@@ -241,7 +249,7 @@ const AddBookPage: React.FC = () => {
 
     /** Ask the metadata providers which editions match the title and author. */
     const searchByTitleAuthor = async (): Promise<BookMatch[]> =>
-        findBooksByTitleAuthor(title.trim(), author.trim());
+        findBooksByTitleAuthor(title.trim(), namedAuthors().join(', '));
 
     /** Fill the form from a matched edition, ISBN included. */
     const applyMatch = (match: BookMatch) => {
@@ -259,8 +267,8 @@ const AddBookPage: React.FC = () => {
         }
         if (match.title) setTitle(match.title);
         setSubtitle(match.subtitle || '');
-        const matchedAuthor = match.author || (match.authors ?? []).join(', ');
-        if (matchedAuthor) setAuthor(matchedAuthor);
+        const matchedAuthors = authorsOf(match);
+        if (matchedAuthors.length > 0) setAuthors(authorRowsFor(match));
         if (match.publisher) setPublisher(match.publisher);
         if (match.publication_year) setYear(String(match.publication_year));
         setMatches([]);
@@ -275,7 +283,7 @@ const AddBookPage: React.FC = () => {
      * submit; submitting with a blank ISBN runs the same search.
      */
     const handleFindIsbn = async () => {
-        if (!title.trim() || !author.trim()) {
+        if (!title.trim() || namedAuthors().length === 0) {
             setIsbnError('Enter a title and an author, and the ISBN can be found from them.');
             return;
         }
@@ -390,7 +398,8 @@ const AddBookPage: React.FC = () => {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
 
-        if (!title.trim() || !author.trim()) {
+        const names = namedAuthors();
+        if (!title.trim() || names.length === 0) {
             setIsbnError('Title and author are required');
             return;
         }
@@ -408,7 +417,7 @@ const AddBookPage: React.FC = () => {
             let details: Partial<Book> = {
                 title: title.trim(),
                 subtitle: subtitle.trim() || undefined,
-                author: author.trim(),
+                authors: names,
                 publisher: publisher.trim() || undefined,
                 publication_year: year ? parseInt(year, 10) || undefined : undefined,
                 thumbnail_url: usableCover?.thumbnail_url,
@@ -425,10 +434,13 @@ const AddBookPage: React.FC = () => {
                     const match = found[0];
                     isbnToUse = match.isbn13 as string;
                     applyMatch(match);
+                    // `applyMatch` above already gave the form these names; this
+                    // is the payload for the Book it just matched.
+                    const foundAuthors = authorsOf(match);
                     details = {
                         title: (match.title || details.title || '').trim(),
                         subtitle: match.subtitle || details.subtitle,
-                        author: (match.author || (match.authors ?? []).join(', ') || details.author || '').trim(),
+                        authors: foundAuthors.length > 0 ? foundAuthors : names,
                         publisher: match.publisher || details.publisher,
                         publication_year: match.publication_year ?? details.publication_year,
                         thumbnail_url: match.thumbnail_url ?? undefined,
@@ -591,7 +603,7 @@ const AddBookPage: React.FC = () => {
                 )}
             </div>
 
-            {(showManualEntry || title || author) && (
+            {(showManualEntry || title || namedAuthors().length > 0) && (
                 <form onSubmit={handleSubmit} className="add-book-form">
                     <p className="section-info">
                         Only know the title and author? Leave the ISBN blank: adding the Book will
@@ -613,13 +625,7 @@ const AddBookPage: React.FC = () => {
                         onValueChange={setSubtitle}
                     />
 
-                    <TextField
-                        id="author"
-                        label="Author"
-                        required
-                        value={author}
-                        onValueChange={setAuthor}
-                    />
+                    <AuthorRows idPrefix="author" authors={authors} onChange={setAuthors} />
                     
                     <TextField
                         id="publisher"
@@ -673,7 +679,7 @@ const AddBookPage: React.FC = () => {
                         <Button
                             variant="tonal"
                             onClick={handleFindIsbn}
-                            disabled={loading || !title.trim() || !author.trim()}
+                            disabled={loading || !title.trim() || namedAuthors().length === 0}
                         >
                             {loading ? 'Searching...' : 'Find ISBN from title & author'}
                         </Button>
