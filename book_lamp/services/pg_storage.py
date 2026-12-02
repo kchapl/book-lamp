@@ -796,7 +796,7 @@ class PostgresStorage:
         """
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
                 existing = cast(
                     List[Dict[str, Any]],
                     conn.execute(
@@ -847,7 +847,7 @@ class PostgresStorage:
                 if not owner:
                     raise Exception(f"Reading record with ID {reading_id} not found")
                 book_id = int(owner["book_id"])
-                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
                 existing = cast(
                     List[Dict[str, Any]],
                     conn.execute(
@@ -1120,7 +1120,7 @@ class PostgresStorage:
 
                         # The chronology is read under the Book's lock, as every
                         # other Reading writer does.
-                        conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                        conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
                         existing_record = conn.execute(
                             "SELECT * FROM readings WHERE user_id = %s AND book_id = %s",
                             [self.user_id, book_id],
@@ -1222,7 +1222,7 @@ class PostgresStorage:
                 start_date = date.today().isoformat()
                 # Lock the Book before reading its chronology; the queue is
                 # touched only once the start is known to be allowed.
-                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
                 existing = cast(
                     List[Dict[str, Any]],
                     conn.execute(

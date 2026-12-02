@@ -29,8 +29,8 @@ def iso_date_string(value: Any) -> Any:
     return value.isoformat() if hasattr(value, "isoformat") else value
 
 
-class ReadingEndsWithoutADate(ValueError):
-    """Raised when a Reading is given an ending status but no end date."""
+class ReadingEndDateProblem(ValueError):
+    """Raised when a Reading's status and its end date disagree."""
 
 
 def end_date_problem(status: str, end_date: Optional[str]) -> Optional[str]:
@@ -47,10 +47,20 @@ def end_date_problem(status: str, end_date: Optional[str]) -> Optional[str]:
 
 
 def require_end_date(status: str, end_date: Optional[str]) -> None:
-    """Raise :class:`ReadingEndsWithoutADate` when the pair breaks the rule."""
+    """Raise :class:`ReadingEndDateProblem` when the pair breaks the rule."""
     problem = end_date_problem(status, end_date)
     if problem:
-        raise ReadingEndsWithoutADate(problem)
+        raise ReadingEndDateProblem(problem)
+
+
+def is_open_reading(reading: Mapping[str, Any]) -> bool:
+    """Whether a Reading is still open.
+
+    The one definition every caller uses: an In Progress Reading with no end
+    date. A legacy In Progress row that still carries an end date is treated as
+    closed on that date, matching the migration's unique index.
+    """
+    return reading.get("status") == IN_PROGRESS_STATUS and not reading.get("end_date")
 
 
 #: A Reading may not overlap the Book's other Readings, or start after an open one.
@@ -63,14 +73,19 @@ def _day(value: Any) -> Optional[str]:
     return str(iso_date_string(value)) if value else None
 
 
-def _other_reading(reading: Mapping[str, Any]) -> Optional[str]:
-    """Describe the Reading a proposed one would overlap."""
-    start = _day(reading.get("start_date"))
-    if not start:
-        return None
-    if reading.get("status") == IN_PROGRESS_STATUS:
+def _other_reading(reading: Mapping[str, Any]) -> str:
+    """Describe the Reading a proposed one would overlap.
+
+    The caller has already skipped rows with no start date, so a start is always
+    there to name.
+    """
+    start = _day(reading.get("start_date")) or "an unknown day"
+    if is_open_reading(reading):
         return f"the Reading that started {start} is still open"
-    return f"the Reading that started {start} ended {_day(reading.get('end_date'))}"
+    end = _day(reading.get("end_date"))
+    if end:
+        return f"the Reading that started {start} ended {end}"
+    return f"the Reading that started {start} has no recorded end date"
 
 
 def chronology_problem(
@@ -126,10 +141,13 @@ def chronology_problem(
         if not other_start:
             continue
 
-        if reading.get("status") == IN_PROGRESS_STATUS:
+        if is_open_reading(reading):
             other_end = None
         else:
-            other_end = _day(reading.get("end_date"))
+            # A legacy ended row with no end date is not open-ended: it occupies
+            # the one day it is known to have started on, rather than blocking
+            # every Reading of the Book for ever.
+            other_end = _day(reading.get("end_date")) or other_start
 
         # Whole days, inclusive: touching at one end is still sharing a day.
         starts_after_other_end = other_end is not None and start > other_end
@@ -137,12 +155,10 @@ def chronology_problem(
         if starts_after_other_end or ends_before_other_start:
             continue
 
-        description = _other_reading(reading)
-        if description:
-            return (
-                f"a Reading cannot overlap another: {description}. "
-                "End that Reading, edit it, or choose dates that do not overlap"
-            )
+        return (
+            f"a Reading cannot overlap another: {_other_reading(reading)}. "
+            "End that Reading, edit it, or choose dates that do not overlap"
+        )
 
     return None
 

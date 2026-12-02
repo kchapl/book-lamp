@@ -11,10 +11,11 @@ import pytest
 from book_lamp.services.mock_storage import MockStorage
 from book_lamp.utils.readings import (
     ENDING_STATUSES,
-    ReadingEndsWithoutADate,
+    ReadingEndDateProblem,
     ReadingOverlapsAnother,
     chronology_problem,
     end_date_problem,
+    is_open_reading,
     require_end_date,
 )
 
@@ -23,7 +24,7 @@ from book_lamp.utils.readings import (
 def test_an_ended_reading_must_say_when_it_ended(status: str) -> None:
     assert end_date_problem(status, None) is not None
 
-    with pytest.raises(ReadingEndsWithoutADate):
+    with pytest.raises(ReadingEndDateProblem):
         require_end_date(status, None)
 
 
@@ -125,6 +126,25 @@ def test_an_edit_that_overlaps_another_reading_is_refused() -> None:
     assert chronology_problem(readings, "Completed", "2026-01-05", "2026-01-15", reading_id=6) is not None
 
 
+def test_a_legacy_ended_reading_without_an_end_date_occupies_only_its_start() -> None:
+    """Rows from before the end-date rule must not block the Book for ever."""
+    readings = [_row(1, "2026-01-01", None)]
+
+    problem = chronology_problem(readings, "In Progress", "2026-01-01", None)
+    assert problem is not None
+    assert "no recorded end date" in problem
+    assert chronology_problem(readings, "In Progress", "2026-01-02", None) is None
+
+
+def test_a_legacy_in_progress_row_with_an_end_date_is_closed_on_it() -> None:
+    """The index and the chronology use the one definition of open."""
+    legacy = _row(1, "2026-01-01", "2026-01-05", "In Progress")
+
+    assert not is_open_reading(legacy)
+    assert chronology_problem([legacy], "In Progress", "2026-01-05", None) is not None
+    assert chronology_problem([legacy], "In Progress", "2026-01-06", None) is None
+
+
 def test_a_row_without_a_reading_status_is_outside_the_chronology() -> None:
     readings = [_row(1, "2026-01-01", None, "Plan to read")]
 
@@ -137,7 +157,7 @@ def test_an_in_progress_reading_may_not_carry_an_end_date() -> None:
 
     assert problem is not None
     assert "In Progress" in problem
-    with pytest.raises(ReadingEndsWithoutADate):
+    with pytest.raises(ReadingEndDateProblem):
         require_end_date("In Progress", "2026-01-01")
 
 
@@ -195,7 +215,7 @@ def test_the_storage_seam_refuses_an_in_progress_reading_with_an_end_date() -> N
     storage.set_authorised(True)
     book = storage.add_book(isbn13="9780000000002", title="A Book", authors=["An Author"])
 
-    with pytest.raises(ReadingEndsWithoutADate):
+    with pytest.raises(ReadingEndDateProblem):
         storage.add_reading(book["id"], "In Progress", "2026-01-01", "2026-01-02")
 
 
@@ -209,12 +229,12 @@ def test_the_storage_seam_refuses_an_ended_reading_without_a_date() -> None:
     storage.set_authorised(True)
     book = storage.add_book(isbn13="9780000000002", title="A Book", authors=["An Author"])
 
-    with pytest.raises(ReadingEndsWithoutADate):
+    with pytest.raises(ReadingEndDateProblem):
         storage.add_reading(book["id"], "Completed", "2026-10-12")
 
     open_reading = storage.add_reading(book["id"], "In Progress", "2026-10-12")
 
-    with pytest.raises(ReadingEndsWithoutADate):
+    with pytest.raises(ReadingEndDateProblem):
         storage.update_reading(open_reading["id"], "Completed", "2026-10-12")
 
     ended = storage.update_reading(open_reading["id"], "Completed", "2026-10-12", "2026-10-20")

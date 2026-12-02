@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from book_lamp.utils.authors import parse
 from book_lamp.utils.books import normalize_isbn, split_title_parts
-from book_lamp.utils.readings import ENDING_STATUSES, RATED_STATUS
+from book_lamp.utils.readings import ENDING_STATUSES, IN_PROGRESS_STATUS, RATED_STATUS
 
 
 def normalize_date(date_str: str) -> str:
@@ -163,6 +163,12 @@ def parse_libib_csv(csv_content: str) -> List[Dict[str, Any]]:
             from datetime import date
 
             start_date = date.today().isoformat()
+
+        # An In Progress row with a completion date in the file is still open; a
+        # stale completion date would make the row unwritable and roll back the
+        # whole import (see book_lamp.utils.readings).
+        if status == IN_PROGRESS_STATUS:
+            end_date = None
 
         # A Reading that has ended always says when it ended, so nothing above
         # may leave an ending status open (see book_lamp.utils.readings).

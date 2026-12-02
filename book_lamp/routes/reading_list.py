@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request
 from book_lamp.middleware.auth import authorisation_required
 from book_lamp.middleware.csrf import csrf_protect
 from book_lamp.services.storage_factory import get_storage
-from book_lamp.utils.readings import IN_PROGRESS_STATUS
+from book_lamp.utils.readings import is_open_reading
 
 reading_list_bp = Blueprint("reading_list", __name__)
 
@@ -18,11 +18,7 @@ def api_get_reading_list():
     rl_items = storage.get_reading_list()
     # A Book that already has an open Reading cannot be started again, so the
     # queue says so rather than offering an action the API will refuse.
-    open_books = {
-        reading["book_id"]
-        for reading in storage.get_readings()
-        if reading.get("status") == IN_PROGRESS_STATUS and not reading.get("end_date")
-    }
+    open_books = {reading["book_id"] for reading in storage.get_readings() if is_open_reading(reading)}
     books = []
     for item in rl_items:
         book = {
