@@ -92,16 +92,7 @@ def one_author_per_name(names: Iterable[str]) -> List[str]:
     The first spelling wins, so a Book keeps the name its source gave first and
     a provider that credits the same person twice cannot double the credit.
     """
-    kept: List[str] = []
-    seen: set[str] = set()
-    for name in names:
-        cleaned = str(name).strip()
-        key = identity(cleaned)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        kept.append(cleaned)
-    return kept
+    return [name for name, _, _ in fold_author_names(names)]
 
 
 def slug(name: str) -> str:

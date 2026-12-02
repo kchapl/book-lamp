@@ -237,6 +237,26 @@ def test_an_edit_can_state_an_authors_name_parts(authenticated_client):
     ]
 
 
+def test_an_edit_refuses_malformed_author_parts(authenticated_client):
+    """The edge refuses parts that are not a parallel, composable list."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="9780306406157", title="Music", authors=["Ludwig van Beethoven"])
+    payload = {
+        "isbn13": "9780306406157",
+        "title": "Music",
+        "authors": ["Ludwig van Beethoven"],
+    }
+
+    for parts in (
+        {},
+        [],
+        [42],
+        [{"given_names": "Wolfgang", "family_name": "Beethoven"}],
+    ):
+        resp = authenticated_client.post(f"/api/books/{book['id']}/edit", json={**payload, "author_parts": parts})
+        assert resp.status_code == 400, parts
+
+
 def test_a_repeated_credit_keeps_the_first_stated_name_parts():
     """The mock folds credits with their parts, exactly as Postgres does."""
     from book_lamp.services.mock_storage import MockStorage
