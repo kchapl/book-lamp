@@ -6,7 +6,17 @@ that safe: a list is never re-parsed, and a single comma still means
 "Last, First".
 """
 
-from book_lamp.utils.authors import display, identity, matches, one_author_per_name, parse, slug, sort_key
+from book_lamp.utils.authors import (
+    display,
+    identity,
+    matches,
+    name_parts,
+    one_author_per_name,
+    parse,
+    parts_match,
+    slug,
+    sort_key,
+)
 
 
 def test_parse_reads_a_semicolon_list():
@@ -84,9 +94,36 @@ def test_matches_compares_the_page_slug():
     assert matches("Jean - Paul Sartre", "jean---paul-sartre")
 
 
-def test_sort_key_puts_the_surname_first():
-    """Sorting by surname works for both orders a name is written in."""
+def test_name_parts_reads_only_the_splits_a_name_states():
+    """Both written orders state a split; a list, a role or one word does not."""
+    assert name_parts("Jane Austen") == ("Jane", "Austen")
+    assert name_parts("Austen, Jane") == ("Jane", "Austen")
+    assert name_parts("J.R.R. Tolkien") == ("J.R.R.", "Tolkien")
+    assert name_parts("Homer") is None
+    assert name_parts("Neil Gaiman & Terry Pratchett") is None
+    assert name_parts("Editors (ed.)") is None
+    assert name_parts("A, B, C") is None
+    assert name_parts("Graham Swift, Graham Swift") is None
+    assert name_parts("") is None
+
+
+def test_parts_match_a_split_of_the_same_words():
+    """A different reading of the same name is allowed; a different person is not."""
+    assert parts_match("Ludwig van Beethoven", "Ludwig", "van Beethoven")
+    assert parts_match("Ludwig van Beethoven", "Ludwig van", "Beethoven")
+    assert parts_match("Austen, Jane", "Jane", "Austen")
+    assert not parts_match("Ludwig van Beethoven", "Jane", "Doe")
+
+
+def test_sort_key_puts_the_family_name_first():
+    """Sorting by family name works for both orders a name is written in."""
     assert sort_key("Austen, Jane") == ("austen", "jane")
     assert sort_key("Jane Austen") == ("austen", "jane")
     assert sort_key("Homer") == ("homer", "")
     assert sort_key("") == ("", "")
+
+
+def test_sort_key_prefers_a_stored_family_name_over_its_heuristic():
+    """A family name the heuristic would misread is read as stored."""
+    assert sort_key("Ludwig van Beethoven") == ("beethoven", "ludwig van")
+    assert sort_key("Ludwig van Beethoven", "Ludwig", "van Beethoven") == ("van beethoven", "ludwig")

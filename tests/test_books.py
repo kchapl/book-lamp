@@ -216,6 +216,26 @@ def test_a_title_sort_orders_by_subtitle_when_the_main_titles_match():
     assert [book["subtitle"] for book in ordered] == ["Abaddon's Gate", "Leviathan Wakes"]
 
 
+def test_an_author_sort_prefers_a_stored_family_name_and_falls_back_for_the_rest():
+    """One shelf mixes a structured Author with one that has no stored parts."""
+    from book_lamp.utils.sorting import sort_by_author
+
+    books = [
+        {"id": 1, "title": "Beethoven", "authors": ["Ludwig van Beethoven"]},
+        {"id": 2, "title": "King", "authors": ["Stephen King"]},
+    ]
+    parts = {
+        1: [{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+        2: [{"given_names": None, "family_name": None}],
+    }
+
+    ordered = sort_by_author(books, author_parts=parts)
+
+    # The heuristic reads "Beethoven" and would put that Book first; the stored
+    # family name starts with "van", so it comes after King.
+    assert [book["title"] for book in ordered] == ["King", "Beethoven"]
+
+
 def _titles(payload):
     return {b["title"] for b in payload["books"]}
 

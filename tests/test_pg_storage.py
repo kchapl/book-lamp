@@ -840,6 +840,115 @@ def test_both_adapters_present_a_books_authors_the_same_way(pg_storage):
     assert read["author"] == in_memory["author"]
 
 
+def test_a_books_authors_store_the_parts_their_names_state(pg_storage):
+    """The display string stays whole; the parts ride beside it, empty where unclear."""
+    book = pg_storage.add_book(
+        isbn13="9780575081566",
+        title="Structured Names",
+        authors=["Jane Austen", "Homer", "Neil Gaiman & Terry Pratchett"],
+    )
+
+    read = pg_storage.get_book_by_id(book["id"])
+
+    assert read["author"] == "Jane Austen, Homer, Neil Gaiman & Terry Pratchett"
+    assert pg_storage.get_author_name_parts()[book["id"]] == [
+        {"given_names": "Jane", "family_name": "Austen"},
+        {"given_names": None, "family_name": None},
+        {"given_names": None, "family_name": None},
+    ]
+
+
+def test_an_author_may_state_parts_that_its_name_composes(pg_storage):
+    """A person's reading of their name is stored, and a different person is not."""
+    book = pg_storage.add_book(isbn13="9780575081565", title="Music", authors=["Ludwig van Beethoven"])
+
+    author_id = pg_storage.add_author("Ludwig van Beethoven", "Ludwig", "van Beethoven")
+
+    read = pg_storage.get_book_by_id(book["id"])
+    assert read["authors"] == ["Ludwig van Beethoven"]
+    assert pg_storage.get_author_name_parts()[book["id"]] == [{"given_names": "Ludwig", "family_name": "van Beethoven"}]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        stored_id = conn.execute("SELECT id FROM authors WHERE name = 'Ludwig van Beethoven'").fetchone()[0]
+    assert author_id == stored_id
+
+    with pytest.raises(ValueError, match="do not read"):
+        pg_storage.add_author("Ludwig van Beethoven", "Jane", "Doe")
+    with pytest.raises(ValueError, match="written together"):
+        pg_storage.add_author("Ludwig van Beethoven", given_names="Ludwig")
+
+
+def test_the_author_shelf_uses_a_stored_family_name(pg_storage):
+    """A stored family name orders the shelf; an Author without one keeps the heuristic."""
+    from book_lamp.utils.sorting import sort_by_author
+
+    beethoven = pg_storage.add_book(isbn13="9780575081564", title="Beethoven", authors=["Ludwig van Beethoven"])
+    king = pg_storage.add_book(isbn13="9780575081563", title="King", authors=["Stephen King"])
+    for book in (beethoven, king):
+        pg_storage.add_to_reading_list(book["id"])
+
+    pg_storage.add_author("Ludwig van Beethoven", "Ludwig", "van Beethoven")
+
+    ordered = sort_by_author(pg_storage.get_all_books(), author_parts=pg_storage.get_author_name_parts())
+    assert [book["title"] for book in ordered] == ["King", "Beethoven"]
+
+
+def test_0014_backfills_only_the_parts_a_name_states(own_database):
+    """A defensible split is stored; a list, a role, one word or extra commas is not."""
+    _upgrade_database(own_database, "0013")
+    names = [
+        "Jane Austen",
+        "Austen, Jane",
+        "Homer",
+        "Neil Gaiman & Terry Pratchett",
+        "Editors (ed.)",
+        "A, B, C",
+    ]
+    with psycopg.connect(own_database) as conn:
+        for name in names:
+            conn.execute("INSERT INTO authors (name) VALUES (%s)", [name])
+
+    _upgrade_database(own_database, "0014")
+
+    with psycopg.connect(own_database) as conn:
+        rows = {
+            name: (given, family)
+            for name, given, family in conn.execute(
+                "SELECT name, given_names, family_name FROM authors WHERE name = ANY(%s) ORDER BY name",
+                [names],
+            )
+        }
+
+    assert rows == {
+        "A, B, C": (None, None),
+        "Austen, Jane": ("Jane", "Austen"),
+        "Editors (ed.)": (None, None),
+        "Homer": (None, None),
+        "Jane Austen": ("Jane", "Austen"),
+        "Neil Gaiman & Terry Pratchett": (None, None),
+    }
+
+
+def test_0014_downgrade_drops_the_parts_and_keeps_the_names(own_database):
+    """The parts are the only thing added, so removing them restores the old shape."""
+    _upgrade_database(own_database, "0014")
+    with psycopg.connect(own_database) as conn:
+        conn.execute("INSERT INTO authors (name) VALUES ('Jane Austen')")
+
+    _downgrade_database(own_database, "0013")
+
+    with psycopg.connect(own_database) as conn:
+        columns = {
+            row[0]
+            for row in conn.execute("SELECT column_name FROM information_schema.columns WHERE table_name = 'authors'")
+        }
+        names = [row[0] for row in conn.execute("SELECT name FROM authors WHERE name = 'Jane Austen'")]
+        stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+
+    assert "given_names" not in columns and "family_name" not in columns
+    assert names == ["Jane Austen"]
+    assert stamped == "0013"
+
+
 def test_0008_left_a_required_position_and_no_author_column(pg_storage):
     """The schema 0008 writes, asserted rather than the rows it leaves.
 
@@ -902,6 +1011,13 @@ def _upgrade_database(url, revision):
     config = Config("alembic.ini")
     config.set_main_option("sqlalchemy.url", url)
     command.upgrade(config, revision)
+
+
+def _downgrade_database(url, revision):
+    """Run the migrations down to `revision` against the database at `url`."""
+    config = Config("alembic.ini")
+    config.set_main_option("sqlalchemy.url", url)
+    command.downgrade(config, revision)
 
 
 def _write_book_as_the_release_before_0006_did(url, isbn13, title, author):

@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, one_author_per_name, parse
+from book_lamp.utils.authors import display, name_parts, one_author_per_name, parse
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -210,6 +210,23 @@ class MockStorage:
         self.next_book_id += 1
         return book
 
+    @staticmethod
+    def _author_parts(authors: List[str]) -> List[dict[str, Optional[str]]]:
+        """The parts each name states, or empty parts where it states none."""
+        parts: List[dict[str, Optional[str]]] = []
+        for name in authors:
+            split = name_parts(name)
+            parts.append(
+                {"given_names": split[0], "family_name": split[1]}
+                if split
+                else {"given_names": None, "family_name": None}
+            )
+        return parts
+
+    def get_author_name_parts(self) -> dict[int, List[dict[str, Optional[str]]]]:
+        """Each Book's Authors' parts, beside the payload rather than in it."""
+        return {book["id"]: self._author_parts(book.get("authors", [])) for book in self.books}
+
     def update_book(
         self,
         book_id: int,
@@ -253,6 +270,7 @@ class MockStorage:
                     "subtitle": subtitle,
                     "author": display(authors),
                     "authors": authors,
+                    "author_parts": self._author_parts(authors),
                     "publication_year": publication_year,
                     "thumbnail_url": thumbnail_url or book.get("thumbnail_url"),
                     "publisher": publisher or book.get("publisher"),

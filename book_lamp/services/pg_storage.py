@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, one_author_per_name, parse
+from book_lamp.utils.authors import display, name_parts, one_author_per_name, parse, parts_match
 from book_lamp.utils.books import (
     Category,
     full_title,
@@ -179,16 +179,43 @@ class PostgresStorage:
             logger.error(f"Health check failed: {e}")
             return False
 
+    @staticmethod
+    def _attach_authors(book: Dict[str, Any]) -> Dict[str, Any]:
+        """Attach the Authors list and its display string to a row."""
+        authors_list = [a for a in (book.get("author_names") or []) if a is not None]
+        book["authors"] = authors_list
+        book["author"] = display(authors_list)
+        return book
+
     def _books_with_author_names(self, rows) -> list[dict[str, Any]]:
         """Attach the Authors list and its display string to each row."""
         books = []
         for row_raw in rows:
             book = cast(Dict[str, Any], row_raw)
-            authors_list = [a for a in (book.get("author_names") or []) if a is not None]
-            book["authors"] = authors_list
-            book["author"] = display(authors_list)
-            books.append(book)
+            books.append(self._attach_authors(book))
         return books
+
+    def get_author_name_parts(self) -> dict[int, list[dict[str, Optional[str]]]]:
+        """Each Book's Authors' stored given names and family names, in position order.
+
+        Returned beside the Book payloads rather than in them: the payload keeps
+        the display shape it has always had, while the author sort gets the parts
+        it needs without parsing the names again.
+        """
+        query = """
+            SELECT ba.book_id, a.given_names, a.family_name
+            FROM book_authors ba
+            JOIN authors a ON a.id = ba.author_id
+            ORDER BY ba.book_id, ba.position
+        """
+        parts: dict[int, list[dict[str, Optional[str]]]] = {}
+        with self.pool.connection() as conn:
+            for row_raw in conn.execute(query).fetchall():
+                row = cast(Dict[str, Any], row_raw)
+                parts.setdefault(row["book_id"], []).append(
+                    {"given_names": row["given_names"], "family_name": row["family_name"]}
+                )
+        return parts
 
     def _collection_books(
         self,
@@ -345,12 +372,7 @@ class PostgresStorage:
             if not row_raw:
                 return None
             row = cast(Dict[str, Any], row_raw)
-            book = dict(row)
-
-            book["authors"] = [name for name in (row["author_names"] or []) if name is not None]
-            book["author"] = display(book["authors"])
-
-            return book
+            return self._attach_authors(dict(row))
 
     def get_book_by_isbn(self, isbn13: str) -> Optional[dict[str, Any]]:
         target_isbn = normalize_isbn(isbn13)
@@ -367,11 +389,7 @@ class PostgresStorage:
             if not row_raw:
                 return None
             row = cast(Dict[str, Any], row_raw)
-            book = dict(row)
-
-            book["authors"] = [name for name in (row["author_names"] or []) if name is not None]
-            book["author"] = display(book["authors"])
-            return book
+            return self._attach_authors(dict(row))
 
     def get_reading_list(self) -> list[dict[str, Any]]:
         query = """
@@ -602,7 +620,36 @@ class PostgresStorage:
                 [book_id, author_id, position],
             )
 
-    def _find_or_create_author(self, conn: psycopg.Connection[Any], name: str) -> int:
+    @staticmethod
+    def _author_name_parts(
+        name: str, given_names: Optional[str], family_name: Optional[str]
+    ) -> tuple[Optional[str], Optional[str]]:
+        """The parts to store beside a name, refusing a pair that is not its reading.
+
+        A caller may state the parts itself (a person's name is not always what
+        the heuristic reads); with neither stated, the stored name is split only
+        when the split is defensible. One part without the other is a
+        disagreement, not a name, and so is a pair the written name cannot compose.
+        """
+        if (given_names is None) != (family_name is None):
+            raise ValueError("given names and family name must be written together")
+
+        if given_names is not None and family_name is not None:
+            given, family = str(given_names).strip(), str(family_name).strip()
+            if not given or not family or not parts_match(name, given, family):
+                raise ValueError(f"the name parts do not read the Author's name {name!r}")
+            return (given, family)
+
+        split = name_parts(name)
+        return split if split is not None else (None, None)
+
+    def _find_or_create_author(
+        self,
+        conn: psycopg.Connection[Any],
+        name: str,
+        given_names: Optional[str] = None,
+        family_name: Optional[str] = None,
+    ) -> int:
         """The id of this Author, inserting the first spelling of the name.
 
         Lookup and insert both go through the folded name, so two casings or two
@@ -612,18 +659,51 @@ class PostgresStorage:
         in different casings at the same instant can still make two rows, which a
         repair merges as migration 0013 does.
 
+        The structured parts are written from the name when they can be defended,
+        and stored for an existing row that has none yet. An Author with parts the
+        name does not compose is refused rather than stored as two disagreements.
+
         If the insert leaves no row to find, the write stops: an Author is an
         invariant, not something to drop.
         """
-        query = f"SELECT id FROM authors WHERE {AUTHOR_IDENTITY_SQL} = {AUTHOR_IDENTITY_PARAM_SQL} LIMIT 1"
+        given, family = self._author_name_parts(name, given_names, family_name)
+        query = (
+            f"SELECT id, given_names, family_name FROM authors "
+            f"WHERE {AUTHOR_IDENTITY_SQL} = {AUTHOR_IDENTITY_PARAM_SQL} LIMIT 1"
+        )
         row_raw = conn.execute(query, [name]).fetchone()
         if not row_raw:
-            conn.execute("INSERT INTO authors (name) VALUES (%s) ON CONFLICT DO NOTHING", [name])
+            conn.execute(
+                "INSERT INTO authors (name, given_names, family_name) VALUES (%s, %s, %s) " "ON CONFLICT DO NOTHING",
+                [name, given, family],
+            )
             row_raw = conn.execute(query, [name]).fetchone()
         if not row_raw:
             raise Exception(f"could not store the Author {name!r}")
+
         row = cast(Dict[str, Any], row_raw)
+        stored = (row["given_names"], row["family_name"])
+        # Stated parts win over a split guessed from the name: both read the same
+        # words, and the person stating them is the one who knows. Parts derived
+        # from the name only fill an empty row, so a later plain write cannot undo
+        # a correction.
+        if stored != (given, family) and (given_names is not None or stored[0] is None) and given is not None:
+            conn.execute(
+                "UPDATE authors SET given_names = %s, family_name = %s WHERE id = %s",
+                [given, family, row["id"]],
+            )
         return int(row["id"])
+
+    def add_author(
+        self,
+        name: str,
+        given_names: Optional[str] = None,
+        family_name: Optional[str] = None,
+    ) -> int:
+        """Store one Author, with its parts when the caller or the name states them."""
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                return self._find_or_create_author(conn, name, given_names, family_name)
 
     def update_book(
         self,

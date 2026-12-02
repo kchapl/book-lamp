@@ -325,7 +325,10 @@ def api_list_books():
     if sort_by not in SORT_OPTIONS:
         sort_by = "reading_date"
 
-    books = sort_books(books, sort_by=sort_by, readings=all_records)
+    # The author sort reads an Author's stored family name; the parts travel
+    # beside the payload, which keeps the shape every reader already gets.
+    author_parts = storage.get_author_name_parts() if sort_by == "author" else None
+    books = sort_books(books, sort_by=sort_by, readings=all_records, author_parts=author_parts)
 
     latest_records = latest_reading_by_book(all_records)
     books = with_reading_status(books, all_records)
