@@ -109,7 +109,7 @@ describe('HomePage recommendations', () => {
         ],
         [
             'no_liked_books',
-            /Completed Readings rated 4 or more/i,
+            /Completed Readings rated 5 stars/i,
         ],
         ['failed', /could not be suggested this time/i],
     ] as const)('explains the empty list when the state is %s', async (state, copy) => {

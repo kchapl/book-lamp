@@ -123,7 +123,7 @@ def test_a_recommendation_links_only_to_a_book_in_the_collection(client, monkeyp
 
 
 def test_recommendations_say_they_need_liked_books(client, monkeypatch):
-    """Nothing rated 4 or more is a reason, not an empty section."""
+    """Nothing rated five stars is a reason, not an empty section."""
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     storage = _authorise(app)
     storage.recommendations = []
