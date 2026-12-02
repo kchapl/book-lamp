@@ -905,7 +905,7 @@ def test_the_author_shelf_uses_a_stored_family_name(pg_storage):
     assert [book["title"] for book in ordered] == ["King", "Beethoven"]
 
 
-def test_0014_backfills_only_the_parts_a_name_states(own_database):
+def test_0015_backfills_only_the_parts_a_name_states(own_database):
     """A defensible split is stored; a list, a role, one word or extra commas is not."""
     _upgrade_database(own_database, "0013")
     names = [
@@ -920,7 +920,7 @@ def test_0014_backfills_only_the_parts_a_name_states(own_database):
         for name in names:
             conn.execute("INSERT INTO authors (name) VALUES (%s)", [name])
 
-    _upgrade_database(own_database, "0014")
+    _upgrade_database(own_database, "0015")
 
     with psycopg.connect(own_database) as conn:
         rows = {
@@ -941,13 +941,13 @@ def test_0014_backfills_only_the_parts_a_name_states(own_database):
     }
 
 
-def test_0014_downgrade_drops_the_parts_and_keeps_the_names(own_database):
+def test_0015_downgrade_drops_the_parts_and_keeps_the_names(own_database):
     """The parts are the only thing added, so removing them restores the old shape."""
-    _upgrade_database(own_database, "0014")
+    _upgrade_database(own_database, "0015")
     with psycopg.connect(own_database) as conn:
         conn.execute("INSERT INTO authors (name) VALUES ('Jane Austen')")
 
-    _downgrade_database(own_database, "0013")
+    _downgrade_database(own_database, "0014")
 
     with psycopg.connect(own_database) as conn:
         columns = {
@@ -959,7 +959,7 @@ def test_0014_downgrade_drops_the_parts_and_keeps_the_names(own_database):
 
     assert "given_names" not in columns and "family_name" not in columns
     assert names == ["Jane Austen"]
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0008_left_a_required_position_and_no_author_column(pg_storage):
@@ -1261,7 +1261,7 @@ def test_0010_deletes_the_empty_keyed_duplicate_of_the_real_book(own_database, r
         ("9780441013593", "Dune", None),
     ]
     assert links == 2
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database):
@@ -1291,7 +1291,7 @@ def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database
     # Splitting here would race the instance still writing combined titles, so
     # every stored title stays as it is until the backfill script runs.
     assert rows == {isbn: (title, None) for isbn, title in titles.items()}
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
@@ -1324,7 +1324,7 @@ def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
     assert readings == [(real_id, "Completed", 5)]
     assert queued == [(real_id,)]
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_database):
@@ -1350,7 +1350,7 @@ def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_d
         queued = conn.execute("SELECT book_id, position FROM reading_list").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert queued == [(real_id, 1)]
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
@@ -1409,7 +1409,7 @@ def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
     assert readings == [(real_id, "In Progress")]
     assert queued == []
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_folds_a_reading_logged_against_both_records(own_database):
@@ -1434,7 +1434,7 @@ def test_0010_folds_a_reading_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed", 4)]
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_folds_a_reread_logged_against_both_records(own_database):
@@ -1466,7 +1466,7 @@ def test_0010_folds_a_reread_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
@@ -1499,7 +1499,7 @@ def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Abandoned"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_keeps_a_rating_edited_while_the_fold_runs(own_database):
@@ -1636,7 +1636,7 @@ def test_0010_is_a_no_op_when_no_isbn_less_book_remains(own_database):
         books = conn.execute("SELECT isbn13, title FROM books").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert books == [("9780008644833", "The Spy in the Archive")]
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
@@ -1690,7 +1690,7 @@ def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "In Progress")]
     assert duplicate == 0
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_0010_refuses_when_an_edit_changes_the_real_books_isbn_mid_migration(own_database):
@@ -2122,7 +2122,7 @@ def test_0012_adds_the_subject_list_and_leaves_legacy_rows_to_the_read_fallback(
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
 
     assert subjects == []
-    assert stamped == "0014"
+    assert stamped == "0015"
 
 
 def test_a_bulk_refresh_merges_subjects_and_names_the_stored_first(pg_storage):
