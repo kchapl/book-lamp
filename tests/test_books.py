@@ -216,6 +216,27 @@ def test_a_title_sort_orders_by_subtitle_when_the_main_titles_match():
     assert [book["subtitle"] for book in ordered] == ["Abaddon's Gate", "Leviathan Wakes"]
 
 
+def test_an_edit_can_state_an_authors_name_parts(authenticated_client):
+    """The write path accepts the pair beside the name it belongs to."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="9780306406157", title="Music", authors=["Ludwig van Beethoven"])
+
+    resp = authenticated_client.post(
+        f"/api/books/{book['id']}/edit",
+        json={
+            "isbn13": "9780306406157",
+            "title": "Music",
+            "authors": ["Ludwig van Beethoven"],
+            "author_parts": [{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+        },
+    )
+
+    assert resp.status_code == 200
+    assert storage.get_author_name_parts([book["id"]])[book["id"]] == [
+        {"given_names": "Ludwig", "family_name": "van Beethoven"}
+    ]
+
+
 def test_an_author_sort_prefers_a_stored_family_name_and_falls_back_for_the_rest():
     """One shelf mixes a structured Author with one that has no stored parts."""
     from book_lamp.utils.sorting import sort_by_author
@@ -234,6 +255,25 @@ def test_an_author_sort_prefers_a_stored_family_name_and_falls_back_for_the_rest
     # The heuristic reads "Beethoven" and would put that Book first; the stored
     # family name starts with "van", so it comes after King.
     assert [book["title"] for book in ordered] == ["King", "Beethoven"]
+
+
+def test_the_api_author_sort_uses_a_books_stated_name_parts(authenticated_client):
+    """The route fetches the parts beside the payload, and the payload stays whole."""
+    storage = get_storage()
+    beethoven = storage.add_book(
+        isbn13="311",
+        title="Beethoven",
+        authors=["Ludwig van Beethoven"],
+        author_parts=[{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+    )
+    king = storage.add_book(isbn13="312", title="King", authors=["Stephen King"])
+    storage.add_reading(beethoven["id"], "Completed", "2023-01-01", "2023-01-10")
+    storage.add_reading(king["id"], "Completed", "2023-02-01", "2023-02-10")
+
+    data = authenticated_client.get("/api/books?sort=author").get_json()
+
+    assert [book["title"] for book in data["books"]] == ["King", "Beethoven"]
+    assert all("author_parts" not in book for book in data["books"])
 
 
 def _titles(payload):

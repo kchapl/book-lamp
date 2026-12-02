@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, name_parts, one_author_per_name, parse
+from book_lamp.utils.authors import display, identity, name_parts, one_author_per_name, parse, parts_match
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -43,6 +43,9 @@ class MockStorage:
         self.settings: dict[str, str] = {}
         self.next_book_id = 1
         self.next_reading_id = 1
+        # A stated pair of name parts, by the folded Author name; names with no
+        # entry fall back to the split the name itself states.
+        self.author_name_parts: dict[str, dict[str, Optional[str]]] = {}
         self._authorised = False  # Default to False for security and testing
 
     def prefetch(self) -> None:
@@ -169,9 +172,11 @@ class MockStorage:
         cover_url: Optional[str] = None,
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
+        author_parts: Optional[List[Optional[dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         from book_lamp.utils.books import normalize_isbn
 
+        self._remember_author_parts(authors, author_parts)
         # One list and one display string, the string derived from the list, so
         # this adapter and Postgres present a Book's authors the same way.
         authors = one_author_per_name(authors)
@@ -210,22 +215,49 @@ class MockStorage:
         self.next_book_id += 1
         return book
 
-    @staticmethod
-    def _author_parts(authors: List[str]) -> List[dict[str, Optional[str]]]:
-        """The parts each name states, or empty parts where it states none."""
+    def _remember_author_parts(
+        self,
+        authors: List[str],
+        author_parts: Optional[List[Optional[dict[str, str]]]],
+    ) -> None:
+        """Record a stated pair for each Author the caller named parts for."""
+        if not author_parts:
+            return
+        for name, part in zip(authors, author_parts):
+            if not part:
+                continue
+            given_names = str(part.get("given_names") or "").strip()
+            family_name = str(part.get("family_name") or "").strip()
+            if not given_names or not family_name or not parts_match(name, given_names, family_name):
+                raise ValueError(f"the name parts do not read the Author's name {name!r}")
+            self.author_name_parts[identity(name)] = {
+                "given_names": given_names,
+                "family_name": family_name,
+            }
+
+    def _author_parts(self, authors: List[str]) -> List[dict[str, Optional[str]]]:
+        """The stored parts each name has, or the split the name itself states."""
         parts: List[dict[str, Optional[str]]] = []
         for name in authors:
-            split = name_parts(name)
-            parts.append(
-                {"given_names": split[0], "family_name": split[1]}
-                if split
-                else {"given_names": None, "family_name": None}
-            )
+            stored = self.author_name_parts.get(identity(name))
+            if stored is None:
+                split = name_parts(name)
+                stored = (
+                    {"given_names": split[0], "family_name": split[1]}
+                    if split
+                    else {"given_names": None, "family_name": None}
+                )
+            parts.append(stored)
         return parts
 
-    def get_author_name_parts(self) -> dict[int, List[dict[str, Optional[str]]]]:
+    def get_author_name_parts(self, book_ids: Optional[List[int]] = None) -> dict[int, List[dict[str, Optional[str]]]]:
         """Each Book's Authors' parts, beside the payload rather than in it."""
-        return {book["id"]: self._author_parts(book.get("authors", [])) for book in self.books}
+        wanted = set(book_ids) if book_ids is not None else None
+        return {
+            book["id"]: self._author_parts(book.get("authors", []))
+            for book in self.books
+            if wanted is None or book["id"] in wanted
+        }
 
     def update_book(
         self,
@@ -249,9 +281,11 @@ class MockStorage:
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
         physical_format_provided: bool = False,
+        author_parts: Optional[List[Optional[dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         for book in self.books:
             if book["id"] == book_id:
+                self._remember_author_parts(authors, author_parts)
                 authors = one_author_per_name(authors)
                 # The triple resolves through the one rule, shared with the
                 # Postgres adapter and the import paths (see ADR-0002). An edit
@@ -270,7 +304,6 @@ class MockStorage:
                     "subtitle": subtitle,
                     "author": display(authors),
                     "authors": authors,
-                    "author_parts": self._author_parts(authors),
                     "publication_year": publication_year,
                     "thumbnail_url": thumbnail_url or book.get("thumbnail_url"),
                     "publisher": publisher or book.get("publisher"),

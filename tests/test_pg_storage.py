@@ -858,35 +858,48 @@ def test_a_books_authors_store_the_parts_their_names_state(pg_storage):
     ]
 
 
-def test_an_author_may_state_parts_that_its_name_composes(pg_storage):
+def test_a_book_may_state_parts_that_its_authors_names_compose(pg_storage):
     """A person's reading of their name is stored, and a different person is not."""
-    book = pg_storage.add_book(isbn13="9780575081565", title="Music", authors=["Ludwig van Beethoven"])
-
-    author_id = pg_storage.add_author("Ludwig van Beethoven", "Ludwig", "van Beethoven")
+    book = pg_storage.add_book(
+        isbn13="9780575081565",
+        title="Music",
+        authors=["Ludwig van Beethoven"],
+        author_parts=[{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+    )
 
     read = pg_storage.get_book_by_id(book["id"])
     assert read["authors"] == ["Ludwig van Beethoven"]
     assert pg_storage.get_author_name_parts()[book["id"]] == [{"given_names": "Ludwig", "family_name": "van Beethoven"}]
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        stored_id = conn.execute("SELECT id FROM authors WHERE name = 'Ludwig van Beethoven'").fetchone()[0]
-    assert author_id == stored_id
 
     with pytest.raises(ValueError, match="do not read"):
-        pg_storage.add_author("Ludwig van Beethoven", "Jane", "Doe")
+        pg_storage.add_book(
+            isbn13="9780575081566",
+            title="Not Music",
+            authors=["Ludwig van Beethoven"],
+            author_parts=[{"given_names": "Jane", "family_name": "Doe"}],
+        )
     with pytest.raises(ValueError, match="written together"):
-        pg_storage.add_author("Ludwig van Beethoven", given_names="Ludwig")
+        pg_storage.add_book(
+            isbn13="9780575081567",
+            title="Half Music",
+            authors=["Ludwig van Beethoven"],
+            author_parts=[{"given_names": "Ludwig"}],
+        )
 
 
 def test_the_author_shelf_uses_a_stored_family_name(pg_storage):
     """A stored family name orders the shelf; an Author without one keeps the heuristic."""
     from book_lamp.utils.sorting import sort_by_author
 
-    beethoven = pg_storage.add_book(isbn13="9780575081564", title="Beethoven", authors=["Ludwig van Beethoven"])
+    beethoven = pg_storage.add_book(
+        isbn13="9780575081564",
+        title="Beethoven",
+        authors=["Ludwig van Beethoven"],
+        author_parts=[{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+    )
     king = pg_storage.add_book(isbn13="9780575081563", title="King", authors=["Stephen King"])
     for book in (beethoven, king):
         pg_storage.add_to_reading_list(book["id"])
-
-    pg_storage.add_author("Ludwig van Beethoven", "Ludwig", "van Beethoven")
 
     ordered = sort_by_author(pg_storage.get_all_books(), author_parts=pg_storage.get_author_name_parts())
     assert [book["title"] for book in ordered] == ["King", "Beethoven"]

@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, name_parts, one_author_per_name, parse, parts_match
+from book_lamp.utils.authors import display, identity, name_parts, parse, parts_match
 from book_lamp.utils.books import (
     Category,
     full_title,
@@ -195,22 +195,30 @@ class PostgresStorage:
             books.append(self._attach_authors(book))
         return books
 
-    def get_author_name_parts(self) -> dict[int, list[dict[str, Optional[str]]]]:
+    def get_author_name_parts(self, book_ids: Optional[List[int]] = None) -> dict[int, list[dict[str, Optional[str]]]]:
         """Each Book's Authors' stored given names and family names, in position order.
 
         Returned beside the Book payloads rather than in them: the payload keeps
         the display shape it has always had, while the author sort gets the parts
-        it needs without parsing the names again.
+        it needs without parsing the names again. Passing `book_ids` narrows the
+        read to the Books the caller is about to sort.
         """
         query = """
             SELECT ba.book_id, a.given_names, a.family_name
             FROM book_authors ba
             JOIN authors a ON a.id = ba.author_id
-            ORDER BY ba.book_id, ba.position
         """
+        params: list[Any] = []
+        if book_ids is not None:
+            if not book_ids:
+                return {}
+            query += " WHERE ba.book_id = ANY(%s)"
+            params.append(list(book_ids))
+        query += " ORDER BY ba.book_id, ba.position"
+
         parts: dict[int, list[dict[str, Optional[str]]]] = {}
         with self.pool.connection() as conn:
-            for row_raw in conn.execute(query).fetchall():
+            for row_raw in conn.execute(query, params).fetchall():
                 row = cast(Dict[str, Any], row_raw)
                 parts.setdefault(row["book_id"], []).append(
                     {"given_names": row["given_names"], "family_name": row["family_name"]}
@@ -486,6 +494,7 @@ class PostgresStorage:
         cover_url: Optional[str] = None,
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
+        author_parts: Optional[List[Optional[Dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         target_isbn = normalize_isbn(isbn13)
         with self.pool.connection() as conn:
@@ -593,25 +602,53 @@ class PostgresStorage:
                     book_id = row_raw["id"]
 
                 # Handle authors
-                self._update_book_authors(conn, book_id, authors)
+                self._update_book_authors(conn, book_id, authors, author_parts)
 
         return self.get_book_by_id(book_id)  # type: ignore
 
-    def _update_book_authors(self, conn: psycopg.Connection[Any], book_id: int, author_names: List[str]) -> None:
+    def _update_book_authors(
+        self,
+        conn: psycopg.Connection[Any],
+        book_id: int,
+        author_names: List[str],
+        author_parts: Optional[List[Optional[Dict[str, str]]]] = None,
+    ) -> None:
         """Sync the authors table and the ordered book_authors links.
 
         A name repeated within one Book is one Author, and case or stray
         whitespace does not make a second: a provider that credits the same
         person twice must not give the reader a doubled name or a second page
         (see `authors.identity` and migration 0013).
+
+        `author_parts` is parallel to `author_names` and carries a stated given
+        names/family name pair where one was supplied; a pair travels with its
+        name through the fold, so a repeated credit keeps the first spelling's
+        parts.
         """
         # Clear existing links
         conn.execute("DELETE FROM book_authors WHERE book_id = %s", [book_id])
 
         # position is what every read orders by, so the order the names arrived
         # in survives the write (see migration 0006).
-        for position, name in enumerate(one_author_per_name(author_names), start=1):
-            author_id = self._find_or_create_author(conn, name)
+        seen: set[str] = set()
+        position = 0
+        for index, raw_name in enumerate(author_names):
+            name = str(raw_name).strip()
+            key = identity(name)
+            if not key or key in seen:
+                continue
+            seen.add(key)
+            position += 1
+
+            part = author_parts[index] if author_parts and index < len(author_parts) else None
+            given_names = str(part.get("given_names") or "").strip() if part else None
+            family_name = str(part.get("family_name") or "").strip() if part else None
+            author_id = self._find_or_create_author(
+                conn,
+                name,
+                given_names or None,
+                family_name or None,
+            )
             conn.execute(
                 """
                 INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)
@@ -694,17 +731,6 @@ class PostgresStorage:
             )
         return int(row["id"])
 
-    def add_author(
-        self,
-        name: str,
-        given_names: Optional[str] = None,
-        family_name: Optional[str] = None,
-    ) -> int:
-        """Store one Author, with its parts when the caller or the name states them."""
-        with self.pool.connection() as conn:
-            with conn.transaction():
-                return self._find_or_create_author(conn, name, given_names, family_name)
-
     def update_book(
         self,
         book_id: int,
@@ -727,6 +753,7 @@ class PostgresStorage:
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
         physical_format_provided: bool = False,
+        author_parts: Optional[List[Optional[Dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         with self.pool.connection() as conn:
             with conn.transaction():
@@ -804,7 +831,7 @@ class PostgresStorage:
                         book_id,
                     ],
                 )
-                self._update_book_authors(conn, book_id, authors)
+                self._update_book_authors(conn, book_id, authors, author_parts)
 
         return self.get_book_by_id(book_id)  # type: ignore
 

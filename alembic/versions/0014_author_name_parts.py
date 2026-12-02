@@ -60,8 +60,10 @@ def _name_parts(name: str) -> Optional[Tuple[str, str]]:
 
 
 def upgrade() -> None:
-    op.add_column("authors", sa.Column("given_names", sa.String(length=200), nullable=True))
-    op.add_column("authors", sa.Column("family_name", sa.String(length=200), nullable=True))
+    # TEXT, like `authors.name`: a stored name is unrestricted, so a part must
+    # not become the first length limit a real credit trips over.
+    op.add_column("authors", sa.Column("given_names", sa.Text(), nullable=True))
+    op.add_column("authors", sa.Column("family_name", sa.Text(), nullable=True))
 
     bind = op.get_bind()
     updates = []
