@@ -47,7 +47,7 @@ def api_recommendations():
     storage = get_storage()
     llm = get_llm_client()
 
-    if not llm.client:
+    if not llm.lm:
         # Not a failure: the feature is off until a key is set, and saying so is
         # the difference between a switched-off section and a page still loading.
         return jsonify({"recommendations": [], "state": NOT_CONFIGURED})

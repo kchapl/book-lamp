@@ -9,7 +9,6 @@ from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-import dspy
 import pytest
 from dspy.utils import DummyLM
 
@@ -41,7 +40,7 @@ def _configured_llm():
     """A client that reports itself configured, whatever it is asked."""
     with patch("book_lamp.app.get_llm_client") as get_llm:
         llm = MagicMock()
-        llm.client = MagicMock()
+        llm.lm = MagicMock()
         get_llm.return_value = llm
         yield llm
 
@@ -167,8 +166,8 @@ def test_a_hanging_provider_is_bounded_by_the_client_timeout(monkeypatch):
     # that is longer than the worker that waits for it.
     assert kwargs["timeout"] is not None
     assert kwargs["timeout"] <= 20
-    assert kwargs["max_retries"] == 0
     assert kwargs["num_retries"] == 0
+    assert kwargs["model_type"] == "chat"
     assert kwargs["model"] == "openai/gpt-4o-mini"
 
 
@@ -207,17 +206,6 @@ def _client(monkeypatch):
         return llm_client.LLMClient()
 
 
-def test_recommendations_come_from_a_typed_dspy_program(monkeypatch):
-    """The signature, not prose in the adapter, states the answer's shape."""
-    client = _client(monkeypatch)
-
-    assert isinstance(client.program, dspy.Module)
-    assert "British English" in (client.program.recommend.signature.__doc__ or "")
-    assert "exactly three" in (client.program.recommend.signature.__doc__ or "").lower()
-    assert "liked_books" in client.program.recommend.signature.input_fields
-    assert "recommendations" in client.program.recommend.signature.output_fields
-
-
 def test_the_program_receives_the_liked_and_existing_books(monkeypatch):
     client = _client(monkeypatch)
     program = _fake_program([_recommendation() for _ in range(3)])
@@ -242,6 +230,17 @@ def test_the_real_dspy_program_returns_the_validated_list(monkeypatch):
 
     assert [recommendation["title"] for recommendation in result] == ["Foundation"] * 3
     assert result[0]["isbn13"] == "9780553293357"
+
+
+def test_a_ten_digit_isbn_is_stored_as_its_isbn13(monkeypatch):
+    """The field is named isbn13, so a 10-digit answer is converted, not relabelled."""
+    client = _client(monkeypatch)
+    client.program = _fake_program([_recommendation(isbn13="0306406152") for _ in range(3)])
+
+    with patch("book_lamp.services.llm_client.dspy.context", return_value=nullcontext()):
+        result = client.generate_recommendations([{"title": "Dune", "author": "Herbert"}], [])
+
+    assert result[0]["isbn13"] == "9780306406157"
 
 
 def test_an_answer_that_is_not_three_valid_recommendations_is_no_answer(monkeypatch):

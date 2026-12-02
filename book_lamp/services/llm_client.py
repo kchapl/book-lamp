@@ -15,7 +15,7 @@ import dspy
 from openai import APITimeoutError
 from pydantic import BaseModel
 
-from book_lamp.utils.books import normalize_isbn
+from book_lamp.utils.books import isbn10_to_isbn13, normalize_isbn
 
 logger = logging.getLogger(__name__)
 
@@ -98,8 +98,10 @@ def _validated(raw: Any) -> list[dict[str, str]]:
         title = str(item.get("title") or "").strip()
         author = str(item.get("author") or "").strip()
         isbn = normalize_isbn(str(item.get("isbn13") or ""))
+        if len(isbn) == 10:
+            isbn = isbn10_to_isbn13(isbn) or ""
         justification = str(item.get("justification") or "").strip()
-        if not title or not author or len(isbn) not in (10, 13) or not justification:
+        if not title or not author or len(isbn) != 13 or not justification:
             return []
 
         recommendations.append(
@@ -126,12 +128,14 @@ class LLMClient:
         if self.api_key:
             self.lm = dspy.LM(
                 model=_model_name(self.model),
+                # The configured endpoints are Chat Completions-compatible; the
+                # default 'auto' would route openai/ models through Responses.
+                model_type="chat",
                 api_key=self.api_key,
                 api_base=self.base_url,
                 temperature=0.7,
                 timeout=LLM_TIMEOUT_SECONDS,
                 num_retries=LLM_MAX_RETRIES,
-                max_retries=LLM_MAX_RETRIES,
                 # A recommendation is about the reader's current shelves, so a
                 # cached answer for the same inputs would hide a change.
                 cache=False,
@@ -142,10 +146,6 @@ class LLMClient:
                 "LLM_API_KEY is not set. AI recommendations will be unavailable. "
                 "Set LLM_API_KEY, LLM_BASE_URL, and LLM_MODEL in your .env file to enable this feature."
             )
-
-        # The route asks whether the feature is on by looking at `.client`, as it
-        # did before the program replaced the hand-written prompt.
-        self.client = self.lm
 
     def generate_recommendations(self, liked_books: list[dict], existing_books: list[str]) -> list[dict]:
         """Ask the DSPy program for three recommendations, or answer with none."""
@@ -160,14 +160,11 @@ class LLMClient:
             with dspy.context(lm=self.lm):
                 prediction = self.program(liked_books=liked_str, existing_books=existing_str)
             return _validated(getattr(prediction, "recommendations", None))
-        except APITimeoutError as exc:
+        except (APITimeoutError, TimeoutError) as exc:
             # Named with the budget that produced it, so a slow provider can be
             # told apart from one that refused or returned nonsense.
             logger.error(f"LLM API timed out after {LLM_TIMEOUT_SECONDS:g}s: {exc}", exc_info=True)
             return []
         except Exception as exc:
-            if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower():
-                logger.error(f"LLM API timed out after {LLM_TIMEOUT_SECONDS:g}s: {exc}", exc_info=True)
-            else:
-                logger.error(f"Error calling LLM API: {exc}", exc_info=True)
+            logger.error(f"Error calling LLM API: {exc}", exc_info=True)
             return []
