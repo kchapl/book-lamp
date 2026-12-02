@@ -627,13 +627,8 @@ def test_api_create_reading_in_progress_needs_no_end_date(authenticated_client):
     assert resp.status_code == 201
 
 
-def test_api_create_reading_again_with_the_same_status_and_start_date(authenticated_client):
-    """A second Reading that matches the first is still a second Reading.
-
-    A Reading is one attempt at a Book, so the same status and start date is a
-    re-read rather than a duplicate: the route must store it and answer 201 with
-    its own id, not hand back the record it matched.
-    """
+def test_api_create_reading_refuses_a_second_open_one_on_the_same_date(authenticated_client):
+    """Two open Readings on one day share a day, so the second is refused."""
     storage = get_storage()
     book = storage.add_book(isbn13="782", title="B", authors=["A"])
 
@@ -642,17 +637,73 @@ def test_api_create_reading_again_with_the_same_status_and_start_date(authentica
     second = authenticated_client.post(f"/api/books/{book['id']}/readings", json=payload)
 
     assert first.status_code == 201
-    assert second.status_code == 201
-    assert _json(second)["id"] != _json(first)["id"]
+    assert second.status_code == 400
+    assert "overlap" in _json(second)["error"]
 
     records = storage.get_readings(book_id=book["id"])
-    assert len(records) == 2
-    assert {record["rating"] for record in records} == {0}
+    assert len(records) == 1
 
 
 # ---------------------------------------------------------------------------
 # Readings – update
 # ---------------------------------------------------------------------------
+
+
+def test_api_create_reading_refuses_an_overlapping_one(authenticated_client):
+    """A Reading before an open one is fine; one that reaches into it is not."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="783", title="B", authors=["A"])
+    storage.add_reading(book["id"], "In Progress", "2024-02-01")
+
+    resp = authenticated_client.post(
+        f"/api/books/{book['id']}/readings",
+        json={"status": "Completed", "start_date": "2024-01-01", "end_date": "2024-02-01"},
+    )
+
+    assert resp.status_code == 400
+    assert "overlap" in _json(resp)["error"]
+    assert len(storage.get_readings(book_id=book["id"])) == 1
+
+
+def test_api_create_reading_allows_one_before_an_open_reading(authenticated_client):
+    storage = get_storage()
+    book = storage.add_book(isbn13="784", title="B", authors=["A"])
+    storage.add_reading(book["id"], "In Progress", "2024-02-01")
+
+    resp = authenticated_client.post(
+        f"/api/books/{book['id']}/readings",
+        json={"status": "Abandoned", "start_date": "2024-01-01", "end_date": "2024-01-31"},
+    )
+
+    assert resp.status_code == 201
+
+
+def test_api_create_reading_refuses_an_end_date_on_an_open_one(authenticated_client):
+    """An In Progress Reading is open, so it has no end date to give."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="785", title="B", authors=["A"])
+
+    resp = authenticated_client.post(
+        f"/api/books/{book['id']}/readings",
+        json={"status": "In Progress", "start_date": "2024-01-01", "end_date": "2024-01-02"},
+    )
+
+    assert resp.status_code == 400
+    assert "In Progress" in _json(resp)["error"]
+
+
+def test_api_start_reading_refuses_when_another_reading_is_open(authenticated_client):
+    """A refused start leaves the Book queued; nothing is half-started."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="786", title="B", authors=["A"])
+    storage.add_reading(book["id"], "In Progress", "2024-01-01")
+    storage.add_to_reading_list(book["id"])
+
+    resp = authenticated_client.post(f"/api/books/{book['id']}/start-reading")
+
+    assert resp.status_code == 400
+    assert "overlap" in _json(resp)["error"]
+    assert [item["book_id"] for item in storage.get_reading_list()] == [book["id"]]
 
 
 def test_api_update_reading_success(authenticated_client):
@@ -672,6 +723,21 @@ def test_api_update_reading_success(authenticated_client):
     )
     assert resp.status_code == 200
     assert _json(resp) == {"success": True}
+
+
+def test_api_update_reading_refuses_one_that_would_overlap(authenticated_client):
+    storage = get_storage()
+    book = storage.add_book(isbn13="787", title="B", authors=["A"])
+    storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10")
+    later = storage.add_reading(book["id"], "Completed", "2024-01-11", "2024-01-20")
+
+    resp = authenticated_client.post(
+        f"/api/readings/{later['id']}/edit",
+        json={"status": "Completed", "start_date": "2024-01-05", "end_date": "2024-01-15"},
+    )
+
+    assert resp.status_code == 400
+    assert "overlap" in _json(resp)["error"]
 
 
 def test_api_update_reading_refuses_completed_without_an_end_date(authenticated_client):

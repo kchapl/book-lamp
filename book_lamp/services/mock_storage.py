@@ -17,6 +17,8 @@ from book_lamp.utils.reading_status import READING_STATUSES
 from book_lamp.utils.readings import (
     IN_PROGRESS_STATUS,
     RATED_STATUS,
+    ReadingOverlapsAnother,
+    chronology_problem,
     iso_date_string,
     require_end_date,
     require_rating,
@@ -368,6 +370,14 @@ class MockStorage:
     ) -> dict[str, Any]:
         require_end_date(status, end_date)
         require_rating(status, rating)
+        problem = chronology_problem(
+            (reading for reading in self.readings if reading.get("book_id") == book_id),
+            status,
+            start_date,
+            end_date,
+        )
+        if problem:
+            raise ReadingOverlapsAnother(problem)
         record = {
             "id": self.next_reading_id,
             "book_id": book_id,
@@ -398,6 +408,15 @@ class MockStorage:
         require_rating(status, rating)
         for record in self.readings:
             if record["id"] == reading_id:
+                problem = chronology_problem(
+                    (reading for reading in self.readings if reading.get("book_id") == record["book_id"]),
+                    status,
+                    start_date,
+                    end_date,
+                    reading_id=reading_id,
+                )
+                if problem:
+                    raise ReadingOverlapsAnother(problem)
                 old_status = record.get("status")
                 record.update(
                     {
@@ -565,6 +584,15 @@ class MockStorage:
                 if is_duplicate:
                     pass
                 elif matched_record:
+                    problem = chronology_problem(
+                        (reading for reading in self.readings if reading.get("book_id") == book["id"]),
+                        r_status,
+                        r_start,
+                        r_end,
+                        reading_id=matched_record["id"],
+                    )
+                    if problem:
+                        raise ReadingOverlapsAnother(problem)
                     old_status = matched_record.get("status")
                     matched_record.update(
                         {
@@ -601,13 +629,25 @@ class MockStorage:
 
     def start_reading(self, book_id: int) -> None:
         """Atomic operation: remove from reading list and add 'In Progress' record."""
+        from datetime import date
+
+        start_date = date.today().isoformat()
+        # Check before touching the queue, so a refused start leaves the Book
+        # where the reader put it.
+        problem = chronology_problem(
+            (reading for reading in self.readings if reading.get("book_id") == book_id),
+            IN_PROGRESS_STATUS,
+            start_date,
+            None,
+        )
+        if problem:
+            raise ReadingOverlapsAnother(problem)
+
         # 1. Remove from reading list
         self.remove_from_reading_list(book_id)
 
         # 2. Add 'In Progress' record
-        from datetime import date
-
-        self.add_reading(book_id=book_id, status=IN_PROGRESS_STATUS, start_date=date.today().isoformat())
+        self.add_reading(book_id=book_id, status=IN_PROGRESS_STATUS, start_date=start_date)
 
     def get_reading_history(self) -> list[dict[str, Any]]:
         """Retrieve all readings joined with book metadata."""

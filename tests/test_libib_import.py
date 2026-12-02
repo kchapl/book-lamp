@@ -40,6 +40,20 @@ def test_libib_import_does_not_import_the_item_type_as_a_format():
     assert not parsed[0]["book"]["physical_format"]
 
 
+def test_libib_import_drops_a_completion_date_from_an_in_progress_row():
+    """A stale Date Completed must not make an open row unwritable."""
+    parsed = parse_libib_csv(
+        "Title,Author,ISBN,Reading Status,Date Added,Date Completed\n"
+        "Open Book,Author O,9785555555555,In progress,2023-01-01,2023-01-10\n"
+    )
+
+    record = parsed[0]["record"]
+    assert record is not None
+    assert record["status"] == "In Progress"
+    assert record["start_date"] == "2023-01-01"
+    assert record["end_date"] is None
+
+
 def test_libib_import_keeps_a_physical_format_column():
     parsed = parse_libib_csv("Title,Author,ISBN,Physical Format\nPiranesi,Susanna Clarke,9781635575637,Paperback\n")
 

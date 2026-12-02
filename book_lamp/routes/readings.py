@@ -5,7 +5,12 @@ from flask import Blueprint, current_app, jsonify, request
 from book_lamp.middleware.auth import authorisation_required
 from book_lamp.middleware.csrf import csrf_protect
 from book_lamp.services.storage_factory import get_storage
-from book_lamp.utils.readings import ReadingEndsWithoutADate, end_date_problem, rating_problem
+from book_lamp.utils.readings import (
+    ReadingEndDateProblem,
+    ReadingOverlapsAnother,
+    end_date_problem,
+    rating_problem,
+)
 
 readings_bp = Blueprint("readings", __name__)
 
@@ -48,8 +53,10 @@ def api_create_reading(book_id: int):
         )
         current_app.logger.info(f"READING_CREATED (API): book_id={book_id}, status='{status}'")
         return jsonify(record), 201
-    except ReadingEndsWithoutADate:
-        return jsonify({"error": "An end date is required when a Reading is completed or abandoned"}), 400
+    except ReadingEndDateProblem as exc:
+        return jsonify({"error": str(exc)}), 400
+    except ReadingOverlapsAnother as exc:
+        return jsonify({"error": str(exc)}), 400
     except Exception:
         current_app.logger.exception(f"api_create_reading: failed for book_id={book_id}")
         return jsonify({"error": "Failed to create reading"}), 500
@@ -93,8 +100,10 @@ def api_update_reading(reading_id: int):
         )
         current_app.logger.info(f"READING_UPDATED (API): reading_id={reading_id}, status='{status}'")
         return jsonify({"success": True})
-    except ReadingEndsWithoutADate:
-        return jsonify({"error": "An end date is required when a Reading is completed or abandoned"}), 400
+    except ReadingEndDateProblem as exc:
+        return jsonify({"error": str(exc)}), 400
+    except ReadingOverlapsAnother as exc:
+        return jsonify({"error": str(exc)}), 400
     except Exception:
         current_app.logger.exception(f"api_update_reading: failed for reading_id={reading_id}")
         return jsonify({"error": "Failed to update reading"}), 500
@@ -130,6 +139,8 @@ def api_start_reading(book_id: int):
         storage.start_reading(book_id)
         current_app.logger.info(f"START_READING (API): book_id={book_id}, new_status='In Progress'")
         return jsonify({"success": True})
+    except ReadingOverlapsAnother as exc:
+        return jsonify({"error": str(exc)}), 400
     except Exception:
         current_app.logger.exception(f"api_start_reading: failed for book_id={book_id}")
         return jsonify({"error": "Failed to start reading."}), 500

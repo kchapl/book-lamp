@@ -75,7 +75,17 @@ const SortableItem: React.FC<SortableItemProps> = ({ book, onRemove, onStartRead
                 <p>{book.author}</p>
             </div>
             <div className="item-actions">
-                <Button onClick={() => onStartReading(book.id)}>Start Reading</Button>
+                <Button
+                    onClick={() => onStartReading(book.id)}
+                    disabled={book.has_open_reading}
+                    title={
+                        book.has_open_reading
+                            ? 'This Book already has a Reading in progress'
+                            : undefined
+                    }
+                >
+                    Start Reading
+                </Button>
                 <Button variant="outlined" className="btn-danger" onClick={() => onRemove(book.id)}>
                     Remove
                 </Button>

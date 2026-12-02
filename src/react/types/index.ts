@@ -88,6 +88,8 @@ export interface ReadingListItem {
     author: string;
     thumbnail_url?: string;
     sort_order?: number;
+    /** True when the Book already has an open Reading, so it cannot be started. */
+    has_open_reading?: boolean;
 }
 
 export interface Stats {
