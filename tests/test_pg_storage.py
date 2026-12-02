@@ -20,6 +20,7 @@ from alembic import command
 from alembic.config import Config
 from book_lamp.services.pg_storage import PostgresStorage
 from book_lamp.utils.authors import parse
+from book_lamp.utils.readings import ReadingOverlapsAnother
 
 # The compose command is only the first hurdle: whether the runtime can actually
 # start a container is settled by the `podman_services` fixture.
@@ -437,20 +438,63 @@ def test_a_finished_reading_leaves_the_book_queued_for_a_later_read(pg_storage):
     assert [item["book_id"] for item in pg_storage.get_reading_list()] == [book["id"]]
 
 
-def test_add_reading_again_with_the_same_status_and_start_date(pg_storage):
-    """A second Reading may match the first and must still be a second Reading.
-
-    A Reading is one attempt at a Book, so the same status and start date is a
-    re-read rather than a duplicate. The adapter used to treat the match as a
-    duplicate and return the earlier row, discarding what had just been entered.
-    """
+def test_a_second_open_reading_is_refused(pg_storage):
+    """Two open Readings share every day, so the adapter refuses the second."""
     book = pg_storage.add_book(isbn13="123", title="Book 1", authors=["Author 1"])
 
     first = pg_storage.add_reading(book_id=book["id"], status="In Progress", start_date="2024-01-01")
-    second = pg_storage.add_reading(book_id=book["id"], status="In Progress", start_date="2024-01-01")
 
-    assert second["id"] != first["id"]
-    assert second["rating"] == 0
+    with pytest.raises(ReadingOverlapsAnother):
+        pg_storage.add_reading(book_id=book["id"], status="In Progress", start_date="2024-01-01")
+
+    assert first["rating"] == 0
+    assert len(pg_storage.get_readings(book_id=book["id"])) == 1
+
+
+def test_the_database_allows_only_one_open_reading_per_book(pg_storage):
+    """The adapter checks, and the index is there if two writers race past it."""
+    book = pg_storage.add_book(isbn13="124", title="Book 1", authors=["Author 1"])
+    pg_storage.add_reading(book["id"], "In Progress", "2024-01-01")
+
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        with pytest.raises(psycopg.errors.UniqueViolation):
+            conn.execute(
+                "INSERT INTO readings (user_id, book_id, status, start_date) VALUES (1, %s, 'In Progress', '2024-01-02')",
+                [book["id"]],
+            )
+
+
+def test_the_database_index_names_its_rule(pg_storage):
+    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+        row = conn.execute(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'readings' AND indexname = %s",
+            ["uq_readings_one_open_per_book"],
+        ).fetchone()
+
+    assert row is not None
+
+
+def test_start_reading_refuses_when_a_reading_is_open(pg_storage):
+    book = pg_storage.add_book(isbn13="125", title="Book 1", authors=["Author 1"])
+    pg_storage.add_reading(book["id"], "In Progress", "2024-01-01")
+    pg_storage.add_to_reading_list(book["id"])
+
+    with pytest.raises(ReadingOverlapsAnother):
+        pg_storage.start_reading(book["id"])
+
+    assert [item["book_id"] for item in pg_storage.get_reading_list()] == [book["id"]]
+    assert len(pg_storage.get_readings(book_id=book["id"])) == 1
+
+
+def test_an_overlap_through_the_edit_path_is_refused(pg_storage):
+    book = pg_storage.add_book(isbn13="126", title="Book 1", authors=["Author 1"])
+    first = pg_storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10")
+    second = pg_storage.add_reading(book["id"], "Completed", "2024-01-11", "2024-01-20")
+
+    with pytest.raises(ReadingOverlapsAnother):
+        pg_storage.update_reading(second["id"], "Completed", "2024-01-05", "2024-01-15")
+
+    assert str(first["end_date"]) == "2024-01-10"
     assert len(pg_storage.get_readings(book_id=book["id"])) == 2
 
 
@@ -485,6 +529,13 @@ def test_a_second_casing_reuses_the_same_author(pg_storage):
     # The spelling the row already had is what both Books read.
     assert pg_storage.get_book_by_id(first["id"])["authors"] == ["Tristan Gooley"]
     assert pg_storage.get_book_by_id(second["id"])["authors"] == ["Tristan Gooley"]
+def test_a_reading_may_start_the_day_after_the_previous_one_ended(pg_storage):
+    book = pg_storage.add_book(isbn13="127", title="Book 1", authors=["Author 1"])
+    pg_storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10")
+
+    second = pg_storage.add_reading(book["id"], "In Progress", "2024-01-11")
+
+    assert str(second["start_date"]) == "2024-01-11"
 
 
 def test_settings_round_trip(pg_storage):
@@ -1079,7 +1130,7 @@ def test_0010_deletes_the_empty_keyed_duplicate_of_the_real_book(own_database, r
         ("9780441013593", "Dune", None),
     ]
     assert links == 2
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database):
@@ -1109,7 +1160,7 @@ def test_0011_adds_the_column_and_leaves_the_titles_to_the_backfill(own_database
     # Splitting here would race the instance still writing combined titles, so
     # every stored title stays as it is until the backfill script runs.
     assert rows == {isbn: (title, None) for isbn, title in titles.items()}
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
@@ -1142,7 +1193,7 @@ def test_0010_moves_a_duplicates_history_to_the_real_book(own_database):
     assert readings == [(real_id, "Completed", 5)]
     assert queued == [(real_id,)]
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_database):
@@ -1168,7 +1219,7 @@ def test_0010_keeps_a_queue_entry_the_reader_already_has_for_the_real_book(own_d
         queued = conn.execute("SELECT book_id, position FROM reading_list").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert queued == [(real_id, 1)]
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
@@ -1227,7 +1278,7 @@ def test_0010_does_not_deadlock_a_reading_started_while_it_runs(own_database):
     assert readings == [(real_id, "In Progress")]
     assert queued == []
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_folds_a_reading_logged_against_both_records(own_database):
@@ -1252,7 +1303,7 @@ def test_0010_folds_a_reading_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed", 4)]
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_folds_a_reread_logged_against_both_records(own_database):
@@ -1284,7 +1335,7 @@ def test_0010_folds_a_reread_logged_against_both_records(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Completed"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
@@ -1317,7 +1368,7 @@ def test_0010_pairs_each_duplicate_reading_with_its_own_match(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "Abandoned"), (real_id, "Completed")]
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_keeps_a_rating_edited_while_the_fold_runs(own_database):
@@ -1454,7 +1505,7 @@ def test_0010_is_a_no_op_when_no_isbn_less_book_remains(own_database):
         books = conn.execute("SELECT isbn13, title FROM books").fetchall()
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert books == [("9780008644833", "The Spy in the Archive")]
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
@@ -1508,7 +1559,7 @@ def test_0010_does_not_lose_a_reading_saved_while_it_runs(own_database):
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
     assert readings == [(real_id, "In Progress")]
     assert duplicate == 0
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_0010_refuses_when_an_edit_changes_the_real_books_isbn_mid_migration(own_database):
@@ -1940,7 +1991,7 @@ def test_0012_adds_the_subject_list_and_leaves_legacy_rows_to_the_read_fallback(
         stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
 
     assert subjects == []
-    assert stamped == "0013"
+    assert stamped == "0014"
 
 
 def test_a_bulk_refresh_merges_subjects_and_names_the_stored_first(pg_storage):
@@ -2230,3 +2281,29 @@ def test_0013_leaves_two_people_in_one_name_alone(own_database):
     _upgrade_database(own_database, "head")
 
     assert _credits(own_database) == [("9780000000304", 1, "David Edmonds, John Eidinow")]
+def test_0014_refuses_to_choose_between_two_open_readings(own_database):
+    """The repair must not guess which attempt ended, so the migration stops."""
+    _upgrade_database(own_database, "0012")
+    book_id = _write_book(own_database, "9780000009999", "Two Attempts", ["An Author"])
+    with psycopg.connect(own_database) as conn:
+        user_id = conn.execute("INSERT INTO users (email) VALUES ('reader@example.com') RETURNING id").fetchone()[0]
+        for start in ("2026-01-01", "2026-01-02"):
+            conn.execute(
+                "INSERT INTO readings (user_id, book_id, status, start_date) VALUES (%s, %s, 'In Progress', %s)",
+                [user_id, book_id, start],
+            )
+
+    with pytest.raises(RuntimeError) as refusal:
+        _upgrade_database(own_database, "head")
+
+    assert f"book {book_id}" in str(refusal.value)
+    with psycopg.connect(own_database) as conn:
+        stamped = conn.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+        kept = conn.execute("SELECT count(*) FROM readings WHERE book_id = %s", [book_id]).fetchone()[0]
+        indexed = conn.execute(
+            "SELECT indexname FROM pg_indexes WHERE tablename = 'readings' AND indexname = 'uq_readings_one_open_per_book'"
+        ).fetchone()
+
+    assert stamped == "0012"
+    assert kept == 2
+    assert indexed is None

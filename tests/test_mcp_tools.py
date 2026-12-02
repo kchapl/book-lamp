@@ -108,14 +108,14 @@ def test_search_tolerates_a_typo_in_a_title(verified) -> None:
 
 def test_get_book_by_isbn_returns_its_readings_newest_first(verified) -> None:
     seed = _seed()
-    storage.add_reading(seed["hail_mary"]["id"], "In Progress", "2026-01-05")
+    storage.add_reading(seed["hail_mary"]["id"], "Completed", "2026-10-12", "2026-10-20", rating=5)
 
     book = _call("get_book", {"identifier": "9780593135204"}).data
 
     assert book["title"] == "Project Hail Mary"
-    assert [reading["start_date"] for reading in book["readings"]] == ["2026-09-01", "2026-01-05"]
-    assert book["readings"][0]["end_date"] == "2026-10-11"
-    assert book["readings"][0]["rating"] == 4
+    assert [reading["start_date"] for reading in book["readings"]] == ["2026-10-12", "2026-09-01"]
+    assert book["readings"][0]["end_date"] == "2026-10-20"
+    assert book["readings"][0]["rating"] == 5
 
 
 def test_get_book_accepts_a_title_when_exactly_one_book_matches(verified) -> None:

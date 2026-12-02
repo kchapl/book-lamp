@@ -21,7 +21,14 @@ from book_lamp.utils.books import (
     resolve_subjects,
     subjects_for_book,
 )
-from book_lamp.utils.readings import IN_PROGRESS_STATUS, iso_date_string, require_end_date, require_rating
+from book_lamp.utils.readings import (
+    IN_PROGRESS_STATUS,
+    ReadingOverlapsAnother,
+    chronology_problem,
+    iso_date_string,
+    require_end_date,
+    require_rating,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -779,11 +786,9 @@ class PostgresStorage:
     ) -> dict[str, Any]:
         require_end_date(status, end_date)
         require_rating(status, rating)
-        # A Reading is one attempt at a Book, so the same status and start date
-        # as an earlier Reading makes a second Reading rather than a duplicate of
-        # it: the row is always inserted. Returning the earlier row instead
-        # discarded what the reader had typed, and CONTEXT.md expects two
-        # Readings to be able to start on the same date.
+        # A Reading is one attempt at a Book, so the row is always inserted when
+        # the Book's chronology allows it. The Book is locked while the
+        # chronology is read, so two writers cannot both find the same gap.
         query = """
             INSERT INTO readings (user_id, book_id, status, start_date, end_date, rating)
             VALUES (%s, %s, %s, %s, %s, %s)
@@ -791,6 +796,17 @@ class PostgresStorage:
         """
         with self.pool.connection() as conn:
             with conn.transaction():
+                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                existing = cast(
+                    List[Dict[str, Any]],
+                    conn.execute(
+                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
+                        [self.user_id, book_id],
+                    ).fetchall(),
+                )
+                problem = chronology_problem(existing, status, start_date, end_date)
+                if problem:
+                    raise ReadingOverlapsAnother(problem)
                 row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
                 if not row_raw:
                     raise Exception("Failed to add reading")
@@ -821,6 +837,27 @@ class PostgresStorage:
         """
         with self.pool.connection() as conn:
             with conn.transaction():
+                owner = cast(
+                    Optional[Dict[str, Any]],
+                    conn.execute(
+                        "SELECT book_id FROM readings WHERE id = %s AND user_id = %s",
+                        [reading_id, self.user_id],
+                    ).fetchone(),
+                )
+                if not owner:
+                    raise Exception(f"Reading record with ID {reading_id} not found")
+                book_id = int(owner["book_id"])
+                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                existing = cast(
+                    List[Dict[str, Any]],
+                    conn.execute(
+                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
+                        [self.user_id, book_id],
+                    ).fetchall(),
+                )
+                problem = chronology_problem(existing, status, start_date, end_date, reading_id=reading_id)
+                if problem:
+                    raise ReadingOverlapsAnother(problem)
                 row_raw = conn.execute(
                     query, [status, start_date, end_date, rating, reading_id, self.user_id]
                 ).fetchone()
@@ -1081,6 +1118,9 @@ class PostgresStorage:
                         require_end_date(r_status, r_end)
                         require_rating(r_status, record_data.get("rating") or 0)
 
+                        # The chronology is read under the Book's lock, as every
+                        # other Reading writer does.
+                        conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
                         existing_record = conn.execute(
                             "SELECT * FROM readings WHERE user_id = %s AND book_id = %s",
                             [self.user_id, book_id],
@@ -1129,6 +1169,15 @@ class PostgresStorage:
                                 break
 
                         if not is_duplicate:
+                            problem = chronology_problem(
+                                cast(List[Dict[str, Any]], existing_record),
+                                r_status,
+                                r_start,
+                                r_end,
+                                reading_id=matched_reading_id,
+                            )
+                            if problem:
+                                raise ReadingOverlapsAnother(problem)
                             if matched_reading_id:
                                 conn.execute(
                                     "UPDATE readings SET status = %s, start_date = %s, end_date = %s, rating = %s WHERE id = %s",
@@ -1168,14 +1217,28 @@ class PostgresStorage:
     def start_reading(self, book_id: int) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
+                from datetime import date
+
+                start_date = date.today().isoformat()
+                # Lock the Book before reading its chronology; the queue is
+                # touched only once the start is known to be allowed.
+                conn.execute("SELECT id FROM books WHERE id = %s FOR UPDATE", [book_id])
+                existing = cast(
+                    List[Dict[str, Any]],
+                    conn.execute(
+                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
+                        [self.user_id, book_id],
+                    ).fetchall(),
+                )
+                problem = chronology_problem(existing, IN_PROGRESS_STATUS, start_date, None)
+                if problem:
+                    raise ReadingOverlapsAnother(problem)
                 # 1. Remove from reading list
                 self._clear_reading_list_row(conn, book_id)
                 # 2. Add In Progress record
-                from datetime import date
-
                 conn.execute(
                     "INSERT INTO readings (user_id, book_id, status, start_date) VALUES (%s, %s, %s, %s)",
-                    [self.user_id, book_id, IN_PROGRESS_STATUS, date.today().isoformat()],
+                    [self.user_id, book_id, IN_PROGRESS_STATUS, start_date],
                 )
 
     def save_recommendations(self, recommendations: list[dict[str, Any]]) -> None:

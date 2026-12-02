@@ -115,6 +115,22 @@ describe('ReadingListPage row links', () => {
         await waitFor(() => expect(start).toHaveBeenCalledWith(1));
     });
 
+    it('does not offer to start a Book that already has an open Reading', async () => {
+        // Starting it again would be refused by the API and would leave the
+        // reader with two open attempts at one Book.
+        list.mockResolvedValue({
+            books: [{ ...queuedBook, has_open_reading: true }],
+        });
+
+        renderPage();
+        await waitFor(() => expect(screen.getByText('Piranesi')).toBeInTheDocument());
+
+        const startButton = button(/start reading/i);
+        expect(startButton).toBeDisabled();
+        fireEvent.click(startButton);
+        expect(start).not.toHaveBeenCalled();
+    });
+
     it('removes the Book from the row', async () => {
         list.mockResolvedValue({ books: [queuedBook] });
 

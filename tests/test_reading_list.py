@@ -18,6 +18,24 @@ def test_reading_list_carries_a_books_subtitle(authenticated_client):
     assert response.get_json()["books"][0]["subtitle"] == ("The Greatest Espionage Story of the Cold War")
 
 
+def test_the_queue_marks_a_book_whose_reading_is_already_open(authenticated_client):
+    from book_lamp.app import get_storage
+
+    storage = get_storage()
+    open_book = storage.add_book(isbn13="9780241181347", title="Already Reading", authors=["An Author"])
+    waiting_book = storage.add_book(isbn13="9780241181348", title="Waiting", authors=["An Author"])
+    storage.add_reading(open_book["id"], "In Progress", "2026-01-01")
+    # Both are queued here; the API has to say which one cannot be started.
+    storage.add_to_reading_list(open_book["id"])
+    storage.add_to_reading_list(waiting_book["id"])
+
+    response = authenticated_client.get("/api/reading-list")
+
+    books = {book["title"]: book for book in response.get_json()["books"]}
+    assert books["Already Reading"]["has_open_reading"] is True
+    assert books["Waiting"]["has_open_reading"] is False
+
+
 def test_reading_list_mock_storage():
     storage = MockStorage()
 
