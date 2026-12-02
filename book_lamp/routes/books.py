@@ -230,6 +230,9 @@ def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str]
             continue
         if not isinstance(item, dict):
             raise ValueError("each author_parts entry must be an object or null")
+        if item.get("given_names") is None and item.get("family_name") is None:
+            parts.append(None)
+            continue
         given_names, family_name = resolve_name_parts(name, item.get("given_names"), item.get("family_name"))
         parts.append(
             {"given_names": given_names, "family_name": family_name}

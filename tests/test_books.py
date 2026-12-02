@@ -257,6 +257,32 @@ def test_an_edit_refuses_malformed_author_parts(authenticated_client):
         assert resp.status_code == 400, parts
 
 
+def test_an_empty_author_parts_entry_keeps_a_stored_correction(authenticated_client):
+    """An empty entry is no statement, so it cannot undo a corrected pair."""
+    storage = get_storage()
+    book = storage.add_book(
+        isbn13="9780306406157",
+        title="Music",
+        authors=["Ludwig van Beethoven"],
+        author_parts=[{"given_names": "Ludwig", "family_name": "van Beethoven"}],
+    )
+
+    resp = authenticated_client.post(
+        f"/api/books/{book['id']}/edit",
+        json={
+            "isbn13": "9780306406157",
+            "title": "Music",
+            "authors": ["Ludwig van Beethoven"],
+            "author_parts": [{}],
+        },
+    )
+
+    assert resp.status_code == 200
+    assert storage.get_author_name_parts([book["id"]])[book["id"]] == [
+        {"given_names": "Ludwig", "family_name": "van Beethoven"}
+    ]
+
+
 def test_a_repeated_credit_keeps_the_first_stated_name_parts():
     """The mock folds credits with their parts, exactly as Postgres does."""
     from book_lamp.services.mock_storage import MockStorage
