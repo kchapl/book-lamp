@@ -26,7 +26,7 @@ from book_lamp.utils import (
     sort_books,
     subjects_for_book,
 )
-from book_lamp.utils.authors import display, parse, parts_match
+from book_lamp.utils.authors import display, parse, resolve_name_parts
 from book_lamp.utils.books import (
     cover_is_blank,
     full_title,
@@ -230,11 +230,12 @@ def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str]
             continue
         if not isinstance(item, dict):
             raise ValueError("each author_parts entry must be an object or null")
-        given_names = str(item.get("given_names") or "").strip()
-        family_name = str(item.get("family_name") or "").strip()
-        if not given_names or not family_name or not parts_match(name, given_names, family_name):
-            raise ValueError(f"the name parts do not read the Author's name {name!r}")
-        parts.append({"given_names": given_names, "family_name": family_name})
+        given_names, family_name = resolve_name_parts(name, item.get("given_names"), item.get("family_name"))
+        parts.append(
+            {"given_names": given_names, "family_name": family_name}
+            if given_names is not None and family_name is not None
+            else None
+        )
     return parts
 
 
@@ -448,10 +449,6 @@ def api_create_book():
         isbn = isbn10_to_isbn13(isbn) or isbn
     title = str(data.get("title", "") or "").strip()
     authors = _payload_authors(data)
-    try:
-        author_parts = _payload_author_parts(data, authors)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
 
     if not isbn:
         # A Book is identified by its ISBN: storage keys rows on it and an
@@ -521,6 +518,14 @@ def api_create_book():
             422,
         )
 
+    # The stored name is the one the pair was checked against, so a long name
+    # cannot pass validation and then be rejected by the truncated write.
+    authors = [name[:200] for name in authors]
+    try:
+        author_parts = _payload_author_parts(data, authors)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
     publish_date = book_data.get("publish_date")
     year = parse_publication_year(str(publish_date) if publish_date else None)
     thumbnail_url = book_data.get("thumbnail_url")
@@ -530,7 +535,7 @@ def api_create_book():
             isbn13=isbn,
             title=title[:300],
             subtitle=(subtitle[:300] if subtitle else None),
-            authors=[name[:200] for name in authors],
+            authors=authors,
             author_parts=author_parts,
             publication_year=year,
             thumbnail_url=(thumbnail_url[:500] if thumbnail_url else None),
@@ -603,7 +608,7 @@ def api_update_book(book_id: int):
     # Only a title that still carries the subtitle submitted beside it is
     # reduced, so no surface reads the subtitle twice.
     title, subtitle = normalise_title_pair(data.get("title"), data.get("subtitle"), infer_subtitle=False)
-    authors = _payload_authors(data)
+    authors = [name[:200] for name in _payload_authors(data)]
     try:
         author_parts = _payload_author_parts(data, authors)
     except ValueError as exc:
@@ -639,7 +644,7 @@ def api_update_book(book_id: int):
             isbn13=isbn13,
             title=title[:300],
             subtitle=(subtitle[:300] if subtitle else None),
-            authors=[name[:200] for name in authors],
+            authors=authors,
             author_parts=author_parts,
             publication_year=publication_year,
             thumbnail_url=(str(data.get("thumbnail_url", "") or "").strip() or None),

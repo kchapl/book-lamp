@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, identity, name_parts, one_author_per_name, parse, parts_match
+from book_lamp.utils.authors import display, identity, name_parts, one_author_per_name, parse, resolve_name_parts
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -226,10 +226,9 @@ class MockStorage:
         for name, part in zip(authors, author_parts):
             if not part:
                 continue
-            given_names = str(part.get("given_names") or "").strip()
-            family_name = str(part.get("family_name") or "").strip()
-            if not given_names or not family_name or not parts_match(name, given_names, family_name):
-                raise ValueError(f"the name parts do not read the Author's name {name!r}")
+            given_names, family_name = resolve_name_parts(name, part.get("given_names"), part.get("family_name"))
+            if given_names is None or family_name is None:
+                continue
             self.author_name_parts[identity(name)] = {
                 "given_names": given_names,
                 "family_name": family_name,

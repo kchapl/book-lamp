@@ -22,7 +22,7 @@ Two rules keep the list authoritative:
 """
 
 import re
-from typing import Iterable, List, Optional, Tuple
+from typing import Iterable, List, Mapping, Optional, Tuple
 
 
 def parse(text: str) -> List[str]:
@@ -160,6 +160,56 @@ def name_parts(name: str) -> Optional[Tuple[str, str]]:
     if len(parts) == 2 and parts[0] and parts[1]:
         return (parts[0], parts[1])
     return None
+
+
+def resolve_name_parts(
+    name: str,
+    given_names: Optional[str] = None,
+    family_name: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """The parts to store beside a name, refusing a pair that is not its reading.
+
+    This is the one place a stated pair is checked, so the API, both storage
+    adapters and the importer answer the same way. One part without the other is
+    a disagreement, not a name, and so is a pair the written name cannot
+    compose; with neither stated, the name's own defensible split is used.
+    """
+    if (given_names is None) != (family_name is None):
+        raise ValueError("given names and family name must be written together")
+
+    if given_names is not None and family_name is not None:
+        given, family = str(given_names).strip(), str(family_name).strip()
+        if not given or not family or not parts_match(name, given, family):
+            raise ValueError(f"the name parts do not read the Author's name {name!r}")
+        return (given, family)
+
+    return name_parts(name) or (None, None)
+
+
+def fold_author_names(
+    names: Iterable[str],
+    author_parts: Optional[Iterable[Optional[Mapping[str, str]]]] = None,
+) -> List[Tuple[str, Optional[str], Optional[str]]]:
+    """One entry per Author, with its stated parts, in the order first credited.
+
+    Folding names and their parts together keeps the shared identity rule in one
+    place: a repeated credit is dropped with the parts that came with it, not
+    left to a second copy of the loop that could drift.
+    """
+    parts_list = list(author_parts) if author_parts is not None else []
+    kept: List[Tuple[str, Optional[str], Optional[str]]] = []
+    seen: set[str] = set()
+    for index, raw_name in enumerate(names):
+        name = str(raw_name).strip()
+        key = identity(name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        part = parts_list[index] if index < len(parts_list) else None
+        given = str(part.get("given_names") or "").strip() or None if part else None
+        family = str(part.get("family_name") or "").strip() or None if part else None
+        kept.append((name, given, family))
+    return kept
 
 
 def parts_match(name: str, given_names: str, family_name: str) -> bool:

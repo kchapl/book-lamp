@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, identity, name_parts, parse, parts_match
+from book_lamp.utils.authors import display, fold_author_names, parse, resolve_name_parts
 from book_lamp.utils.books import (
     Category,
     full_title,
@@ -630,25 +630,10 @@ class PostgresStorage:
 
         # position is what every read orders by, so the order the names arrived
         # in survives the write (see migration 0006).
-        seen: set[str] = set()
-        position = 0
-        for index, raw_name in enumerate(author_names):
-            name = str(raw_name).strip()
-            key = identity(name)
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            position += 1
-
-            part = author_parts[index] if author_parts and index < len(author_parts) else None
-            given_names = str(part.get("given_names") or "").strip() if part else None
-            family_name = str(part.get("family_name") or "").strip() if part else None
-            author_id = self._find_or_create_author(
-                conn,
-                name,
-                given_names or None,
-                family_name or None,
-            )
+        for position, (name, given_names, family_name) in enumerate(
+            fold_author_names(author_names, author_parts), start=1
+        ):
+            author_id = self._find_or_create_author(conn, name, given_names, family_name)
             conn.execute(
                 """
                 INSERT INTO book_authors (book_id, author_id, position) VALUES (%s, %s, %s)
@@ -656,29 +641,6 @@ class PostgresStorage:
                 """,
                 [book_id, author_id, position],
             )
-
-    @staticmethod
-    def _author_name_parts(
-        name: str, given_names: Optional[str], family_name: Optional[str]
-    ) -> tuple[Optional[str], Optional[str]]:
-        """The parts to store beside a name, refusing a pair that is not its reading.
-
-        A caller may state the parts itself (a person's name is not always what
-        the heuristic reads); with neither stated, the stored name is split only
-        when the split is defensible. One part without the other is a
-        disagreement, not a name, and so is a pair the written name cannot compose.
-        """
-        if (given_names is None) != (family_name is None):
-            raise ValueError("given names and family name must be written together")
-
-        if given_names is not None and family_name is not None:
-            given, family = str(given_names).strip(), str(family_name).strip()
-            if not given or not family or not parts_match(name, given, family):
-                raise ValueError(f"the name parts do not read the Author's name {name!r}")
-            return (given, family)
-
-        split = name_parts(name)
-        return split if split is not None else (None, None)
 
     def _find_or_create_author(
         self,
@@ -703,7 +665,7 @@ class PostgresStorage:
         If the insert leaves no row to find, the write stops: an Author is an
         invariant, not something to drop.
         """
-        given, family = self._author_name_parts(name, given_names, family_name)
+        given, family = resolve_name_parts(name, given_names, family_name)
         query = (
             f"SELECT id, given_names, family_name FROM authors "
             f"WHERE {AUTHOR_IDENTITY_SQL} = {AUTHOR_IDENTITY_PARAM_SQL} LIMIT 1"

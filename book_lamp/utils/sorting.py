@@ -249,8 +249,6 @@ def sort_books(
         # Use defaults: reverse=True for date-based sorts, False for alphabetical
         reverse = sort_by in ("reading_date", "date_added", "year")
 
-    # The author sort reads the stored name parts, which are passed beside the
-    # Books so the payload shape stays the one every reader already gets.
     if sort_by == "author":
         return sort_by_author(books, reverse, author_parts)
 
