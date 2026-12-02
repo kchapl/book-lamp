@@ -74,8 +74,16 @@ class RecommendationProgram(dspy.Module):
 
 
 def _model_name(model: str) -> str:
-    """The provider-qualified name DSPy needs for an OpenAI-compatible endpoint."""
-    return model if "/" in model else f"openai/{model}"
+    """The provider-qualified name DSPy needs for an OpenAI-compatible endpoint.
+
+    `LLM_BASE_URL` always points at an OpenAI-compatible endpoint, so the
+    provider is always ``openai``. A configured name may carry a slash of its
+    own (``google/gemini-2.5-flash`` or ``models/...``); DSPy would read that
+    prefix as a different provider, so only the model's own name is kept.
+    """
+    if model.startswith("openai/"):
+        return model
+    return f"openai/{model.rsplit('/', 1)[-1]}"
 
 
 def _validated(raw: Any) -> list[dict[str, str]]:

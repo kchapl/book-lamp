@@ -206,6 +206,15 @@ def _client(monkeypatch):
         return llm_client.LLMClient()
 
 
+def test_a_slashed_model_name_still_targets_the_configured_endpoint():
+    """A provider prefix in LLM_MODEL is not a second provider selection."""
+    from book_lamp.services.llm_client import _model_name
+
+    assert _model_name("google/gemini-2.5-flash") == "openai/gemini-2.5-flash"
+    assert _model_name("models/gemini-2.5-flash") == "openai/gemini-2.5-flash"
+    assert _model_name("openai/gpt-4o-mini") == "openai/gpt-4o-mini"
+
+
 def test_the_program_receives_the_liked_and_existing_books(monkeypatch):
     client = _client(monkeypatch)
     program = _fake_program([_recommendation() for _ in range(3)])
