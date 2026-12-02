@@ -3,7 +3,14 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, identity, name_parts, one_author_per_name, parse, resolve_name_parts
+from book_lamp.utils.authors import (
+    display,
+    fold_author_names,
+    identity,
+    name_parts,
+    parse,
+    resolve_name_parts,
+)
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -176,10 +183,11 @@ class MockStorage:
     ) -> dict[str, Any]:
         from book_lamp.utils.books import normalize_isbn
 
-        self._remember_author_parts(authors, author_parts)
         # One list and one display string, the string derived from the list, so
-        # this adapter and Postgres present a Book's authors the same way.
-        authors = one_author_per_name(authors)
+        # this adapter and Postgres present a Book's authors the same way. The
+        # fold happens with the parts, so a repeated credit keeps the first
+        # spelling's pair exactly as Postgres does.
+        authors = self._remember_author_parts(authors, author_parts)
         # A binding is stored as one of the four labels; a media type or a
         # language code arriving in the field names no binding and is dropped.
         physical_format = resolve_physical_format(physical_format)
@@ -219,20 +227,20 @@ class MockStorage:
         self,
         authors: List[str],
         author_parts: Optional[List[Optional[dict[str, str]]]],
-    ) -> None:
-        """Record a stated pair for each Author the caller named parts for."""
-        if not author_parts:
-            return
-        for name, part in zip(authors, author_parts):
-            if not part:
+    ) -> List[str]:
+        """Fold the credits, recording a stated pair for the first spelling."""
+        folded = fold_author_names(authors, author_parts)
+        for name, given_names, family_name in folded:
+            if given_names is None and family_name is None:
                 continue
-            given_names, family_name = resolve_name_parts(name, part.get("given_names"), part.get("family_name"))
+            given_names, family_name = resolve_name_parts(name, given_names, family_name)
             if given_names is None or family_name is None:
                 continue
             self.author_name_parts[identity(name)] = {
                 "given_names": given_names,
                 "family_name": family_name,
             }
+        return [name for name, _, _ in folded]
 
     def _author_parts(self, authors: List[str]) -> List[dict[str, Optional[str]]]:
         """The stored parts each name has, or the split the name itself states."""
@@ -284,8 +292,7 @@ class MockStorage:
     ) -> dict[str, Any]:
         for book in self.books:
             if book["id"] == book_id:
-                self._remember_author_parts(authors, author_parts)
-                authors = one_author_per_name(authors)
+                authors = self._remember_author_parts(authors, author_parts)
                 # The triple resolves through the one rule, shared with the
                 # Postgres adapter and the import paths (see ADR-0002). An edit
                 # that names a different category replaces the list, so the page

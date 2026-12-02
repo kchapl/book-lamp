@@ -237,6 +237,26 @@ def test_an_edit_can_state_an_authors_name_parts(authenticated_client):
     ]
 
 
+def test_a_repeated_credit_keeps_the_first_stated_name_parts():
+    """The mock folds credits with their parts, exactly as Postgres does."""
+    from book_lamp.services.mock_storage import MockStorage
+
+    storage = MockStorage()
+    book = storage.add_book(
+        isbn13="313",
+        title="Music",
+        authors=["Ludwig van Beethoven", "Ludwig van Beethoven"],
+        author_parts=[
+            {"given_names": "Ludwig", "family_name": "van Beethoven"},
+            {"given_names": "Ludwig van", "family_name": "Beethoven"},
+        ],
+    )
+
+    assert storage.get_author_name_parts([book["id"]])[book["id"]] == [
+        {"given_names": "Ludwig", "family_name": "van Beethoven"}
+    ]
+
+
 def test_an_author_sort_prefers_a_stored_family_name_and_falls_back_for_the_rest():
     """One shelf mixes a structured Author with one that has no stored parts."""
     from book_lamp.utils.sorting import sort_by_author

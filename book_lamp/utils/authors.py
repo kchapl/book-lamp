@@ -169,10 +169,10 @@ def resolve_name_parts(
 ) -> Tuple[Optional[str], Optional[str]]:
     """The parts to store beside a name, refusing a pair that is not its reading.
 
-    This is the one place a stated pair is checked, so the API, both storage
-    adapters and the importer answer the same way. One part without the other is
-    a disagreement, not a name, and so is a pair the written name cannot
-    compose; with neither stated, the name's own defensible split is used.
+    This is the one place a stated pair is checked, so the API and both storage
+    adapters answer the same way. One part without the other is a disagreement,
+    not a name, and so is a pair the written name cannot compose; with neither
+    stated, the name's own defensible split is used.
     """
     if (given_names is None) != (family_name is None):
         raise ValueError("given names and family name must be written together")
