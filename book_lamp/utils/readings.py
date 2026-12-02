@@ -124,8 +124,8 @@ def chronology_problem(
     if not start:
         return None
 
-    # An open Reading has no last day, and its status is what makes it open; a
-    # legacy end date beside 'In Progress' does not close it.
+    # The proposed Reading is In Progress, so `require_end_date` has already
+    # refused an end date for it: it has no last day.
     if status == IN_PROGRESS_STATUS:
         end = None
     else:
