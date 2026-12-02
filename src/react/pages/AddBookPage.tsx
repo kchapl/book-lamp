@@ -254,9 +254,19 @@ const AddBookPage: React.FC = () => {
                     subjects: book.subjects,
                 });
             } else {
+                const hasMetadata = Boolean(
+                    book &&
+                        (book.title ||
+                            book.subtitle ||
+                            book.publisher ||
+                            book.publication_year ||
+                            foundAuthors.length > 0)
+                );
                 // A partial answer still contributes what it knows; the reader
                 // completes the rest in the form rather than retyping the title.
-                if (book) {
+                // A cover-only answer knows no fields, so the ones already typed
+                // stay as they are.
+                if (book && hasMetadata) {
                     setTitle(book.title || '');
                     setSubtitle(book.subtitle || '');
                     setAuthors(authorRowsFor(book));
@@ -264,7 +274,7 @@ const AddBookPage: React.FC = () => {
                     setYear(book.publication_year ? String(book.publication_year) : '');
                 }
                 setIsbnNotice(
-                    book && (book.title || book.author || book.publisher || book.publication_year)
+                    hasMetadata
                         ? 'Found some details for that ISBN. Fill in the rest below.'
                         : book?.thumbnail_url || book?.cover_url
                           ? 'Found a cover for that ISBN. Fill in the title and author below.'
@@ -570,7 +580,13 @@ const AddBookPage: React.FC = () => {
                     <Button variant="tonal" onClick={scanning ? stopScanner : startScanner}>
                         {scanning ? 'Stop Scanner' : '📷 Scan Barcode'}
                     </Button>
-                    <Button variant="text" onClick={() => setShowManualEntry(true)}>
+                    <Button
+                        variant="text"
+                        onClick={() => {
+                            setFound(null);
+                            setShowManualEntry(true);
+                        }}
+                    >
                         Enter title &amp; author
                     </Button>
                 </div>

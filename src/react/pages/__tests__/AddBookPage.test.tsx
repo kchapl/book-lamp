@@ -677,6 +677,37 @@ describe('AddBookPage ISBN lookup', () => {
         expect(screen.queryByText(/no details found/i)).toBeNull();
     });
 
+    it('opens the form when the reader asks for manual entry from the card', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+        });
+
+        const { container } = renderPage();
+        await doLookup('9780143127741');
+        fireEvent.click(await screen.findByText(/enter title & author/i));
+
+        await waitFor(() => expect(container.querySelector('.add-book-form')).not.toBeNull());
+        expect(container.querySelector('.lookup-card')).toBeNull();
+    });
+
+    it('keeps typed details when a lookup only brings a cover', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            cover_url: 'https://covers.openlibrary.org/b/id/12345-L.jpg',
+        });
+
+        renderPage();
+        fireEvent.click(screen.getByText(/enter title & author/i));
+        typeInto('title', 'A Title I Typed');
+        await doLookup('9780143127741');
+
+        await waitFor(() => expect(screen.getByText(/found a cover/i)).toBeInTheDocument());
+        expect(field('title')?.value).toBe('A Title I Typed');
+    });
+
     it('hides an edited form when another ISBN answers with a card', async () => {
         lookup
             .mockResolvedValueOnce({
