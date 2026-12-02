@@ -221,11 +221,15 @@ def test_the_program_receives_the_liked_and_existing_books(monkeypatch):
     client.program = program
 
     with patch("book_lamp.services.llm_client.dspy.context", return_value=nullcontext()) as context:
-        result = client.generate_recommendations([{"title": "Dune", "author": "Frank Herbert"}], ["Piranesi"])
+        result = client.generate_recommendations(
+            [{"title": "Dune", "author": "Frank Herbert", "series": "Dune Chronicles"}],
+            ["Piranesi"],
+        )
 
     assert len(result) == 3
     assert result[0] == _recommendation()
     assert "Dune" in program.inputs["liked_books"]
+    assert "Dune Chronicles" in program.inputs["liked_books"]
     assert "Piranesi" in program.inputs["existing_books"]
     context.assert_called_once()
 

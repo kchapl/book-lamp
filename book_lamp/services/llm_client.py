@@ -47,15 +47,19 @@ class RecommendedBook(BaseModel):
 class RecommendationSignature(dspy.Signature):
     """Recommend books the reader has not read or queued.
 
-    Use British English spelling in every justification (for example
-    'favourite', 'organised', 'colour'). Do not recommend books that promote
-    hate speech, illegal acts, self-harm, sexual violence or extreme gore; if the
-    reading history leaves nothing safe to recommend, return no recommendations
-    rather than a harmful one. Return exactly three different books, each with a
-    three-sentence reason tied to the books the reader rated highly.
+    Every recommendation must follow from a Book the reader rated five stars.
+    Prefer, in this order: another unread book by the same author, a book by a
+    similar author, a book that is similar in subject, genre, tone or theme, or
+    the next book in the same series. Use British English spelling in every
+    justification (for example 'favourite', 'organised', 'colour'). Do not
+    recommend books that promote hate speech, illegal acts, self-harm, sexual
+    violence or extreme gore; if the reading history leaves nothing safe to
+    recommend, return no recommendations rather than a harmful one. Return
+    exactly three different books, each with a three-sentence reason tied to the
+    five-star Book it follows from.
     """
 
-    liked_books: str = dspy.InputField(desc="The books the reader rated highly, with their authors.")
+    liked_books: str = dspy.InputField(desc="The books the reader rated five stars, with their authors and series.")
     existing_books: str = dspy.InputField(desc="Books the reader has already read or put on their reading list.")
     recommendations: list[RecommendedBook] = dspy.OutputField(
         desc="Exactly three books, each with a title, an author, an ISBN-13 and a three-sentence justification."
@@ -159,7 +163,10 @@ class LLMClient:
             logger.warning("LLM_API_KEY is not set. Cannot generate recommendations.")
             return []
 
-        liked_str = ", ".join(f"'{book['title']}' by {book['author']}" for book in liked_books)
+        liked_str = ", ".join(
+            f"'{book['title']}' by {book['author']}" + (f" (series: {book['series']})" if book.get("series") else "")
+            for book in liked_books
+        )
         existing_str = ", ".join(f"'{title}'" for title in existing_books)
 
         try:

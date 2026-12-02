@@ -82,6 +82,21 @@ def test_get_liked_books_filters_by_rating():
     assert liked[0]["title"] == "Dune"
 
 
+def test_get_liked_books_needs_five_stars():
+    """A four-star Book is good, not a favourite to recommend from."""
+    books = [
+        {"id": 1, "title": "Dune", "author": "Herbert"},
+        {"id": 2, "title": "Piranesi", "author": "Clarke"},
+    ]
+    records = [
+        {"book_id": 1, "status": "Completed", "rating": 5, "end_date": "2024-01-01"},
+        {"book_id": 2, "status": "Completed", "rating": 4, "end_date": "2024-02-01"},
+    ]
+    storage = _make_storage(books=books, records=records)
+
+    assert [book["title"] for book in get_liked_books(storage)] == ["Dune"]
+
+
 def test_get_liked_books_only_completed():
     books = [{"id": 1, "title": "Dune", "author": "Herbert"}]
     records = [
@@ -99,7 +114,7 @@ def test_a_series_names_the_volume_the_reader_rated():
     ]
     records = [
         {"book_id": 1, "status": "Completed", "rating": 5, "end_date": "2024-01-01"},
-        {"book_id": 2, "status": "Completed", "rating": 4, "end_date": "2024-02-01"},
+        {"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-02-01"},
     ]
     storage = _make_storage(books=books, records=records)
 
@@ -123,7 +138,7 @@ def test_get_liked_books_sorted_by_end_date():
     ]
     records = [
         {"book_id": 1, "status": "Completed", "rating": 5, "end_date": "2023-01-01"},
-        {"book_id": 2, "status": "Completed", "rating": 4, "end_date": "2024-06-01"},
+        {"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-06-01"},
     ]
     storage = _make_storage(books=books, records=records)
     liked = get_liked_books(storage)
