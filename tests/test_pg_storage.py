@@ -529,6 +529,8 @@ def test_a_second_casing_reuses_the_same_author(pg_storage):
     # The spelling the row already had is what both Books read.
     assert pg_storage.get_book_by_id(first["id"])["authors"] == ["Tristan Gooley"]
     assert pg_storage.get_book_by_id(second["id"])["authors"] == ["Tristan Gooley"]
+
+
 def test_a_reading_may_start_the_day_after_the_previous_one_ended(pg_storage):
     book = pg_storage.add_book(isbn13="127", title="Book 1", authors=["Author 1"])
     pg_storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10")
@@ -2281,6 +2283,8 @@ def test_0013_leaves_two_people_in_one_name_alone(own_database):
     _upgrade_database(own_database, "head")
 
     assert _credits(own_database) == [("9780000000304", 1, "David Edmonds, John Eidinow")]
+
+
 def test_0014_refuses_to_choose_between_two_open_readings(own_database):
     """The repair must not guess which attempt ended, so the migration stops."""
     _upgrade_database(own_database, "0012")
