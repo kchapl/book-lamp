@@ -776,6 +776,39 @@ class PostgresStorage:
             res = conn.execute("DELETE FROM books WHERE id = %s", [book_id])
             return res.rowcount > 0
 
+    def _read_chronology(self, conn: Any, book_id: int) -> List[Dict[str, Any]]:
+        """Lock the Book and return its Readings, the one way every writer reads them."""
+        conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
+        return cast(
+            List[Dict[str, Any]],
+            conn.execute(
+                "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
+                [self.user_id, book_id],
+            ).fetchall(),
+        )
+
+    def _require_chronology(
+        self,
+        conn: Any,
+        book_id: int,
+        status: str,
+        start_date: str,
+        end_date: Optional[str] = None,
+        reading_id: Optional[int] = None,
+        existing: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
+        """Lock the Book and refuse a Reading that breaks its chronology.
+
+        Every writer reads the chronology under the same Book lock, so two
+        writers cannot both find the same gap. A caller that already locked the
+        Book and read its rows passes them as `existing`.
+        """
+        if existing is None:
+            existing = self._read_chronology(conn, book_id)
+        problem = chronology_problem(existing, status, start_date, end_date, reading_id=reading_id)
+        if problem:
+            raise ReadingOverlapsAnother(problem)
+
     def add_reading(
         self,
         book_id: int,
@@ -796,17 +829,7 @@ class PostgresStorage:
         """
         with self.pool.connection() as conn:
             with conn.transaction():
-                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
-                existing = cast(
-                    List[Dict[str, Any]],
-                    conn.execute(
-                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
-                        [self.user_id, book_id],
-                    ).fetchall(),
-                )
-                problem = chronology_problem(existing, status, start_date, end_date)
-                if problem:
-                    raise ReadingOverlapsAnother(problem)
+                self._require_chronology(conn, book_id, status, start_date, end_date)
                 row_raw = conn.execute(query, [self.user_id, book_id, status, start_date, end_date, rating]).fetchone()
                 if not row_raw:
                     raise Exception("Failed to add reading")
@@ -847,17 +870,7 @@ class PostgresStorage:
                 if not owner:
                     raise Exception(f"Reading record with ID {reading_id} not found")
                 book_id = int(owner["book_id"])
-                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
-                existing = cast(
-                    List[Dict[str, Any]],
-                    conn.execute(
-                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
-                        [self.user_id, book_id],
-                    ).fetchall(),
-                )
-                problem = chronology_problem(existing, status, start_date, end_date, reading_id=reading_id)
-                if problem:
-                    raise ReadingOverlapsAnother(problem)
+                self._require_chronology(conn, book_id, status, start_date, end_date, reading_id=reading_id)
                 row_raw = conn.execute(
                     query, [status, start_date, end_date, rating, reading_id, self.user_id]
                 ).fetchone()
@@ -1120,11 +1133,7 @@ class PostgresStorage:
 
                         # The chronology is read under the Book's lock, as every
                         # other Reading writer does.
-                        conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
-                        existing_record = conn.execute(
-                            "SELECT * FROM readings WHERE user_id = %s AND book_id = %s",
-                            [self.user_id, book_id],
-                        ).fetchall()
+                        existing_record = self._read_chronology(conn, book_id)
 
                         is_duplicate = False
                         matched_reading_id = None
@@ -1169,15 +1178,15 @@ class PostgresStorage:
                                 break
 
                         if not is_duplicate:
-                            problem = chronology_problem(
-                                cast(List[Dict[str, Any]], existing_record),
+                            self._require_chronology(
+                                conn,
+                                book_id,
                                 r_status,
                                 r_start,
                                 r_end,
                                 reading_id=matched_reading_id,
+                                existing=cast(List[Dict[str, Any]], existing_record),
                             )
-                            if problem:
-                                raise ReadingOverlapsAnother(problem)
                             if matched_reading_id:
                                 conn.execute(
                                     "UPDATE readings SET status = %s, start_date = %s, end_date = %s, rating = %s WHERE id = %s",
@@ -1220,19 +1229,8 @@ class PostgresStorage:
                 from datetime import date
 
                 start_date = date.today().isoformat()
-                # Lock the Book before reading its chronology; the queue is
-                # touched only once the start is known to be allowed.
-                conn.execute("SELECT id FROM books WHERE id = %s FOR NO KEY UPDATE", [book_id])
-                existing = cast(
-                    List[Dict[str, Any]],
-                    conn.execute(
-                        "SELECT id, status, start_date, end_date FROM readings WHERE user_id = %s AND book_id = %s",
-                        [self.user_id, book_id],
-                    ).fetchall(),
-                )
-                problem = chronology_problem(existing, IN_PROGRESS_STATUS, start_date, None)
-                if problem:
-                    raise ReadingOverlapsAnother(problem)
+                # The queue is touched only once the start is known to be allowed.
+                self._require_chronology(conn, book_id, IN_PROGRESS_STATUS, start_date)
                 # 1. Remove from reading list
                 self._clear_reading_list_row(conn, book_id)
                 # 2. Add In Progress record
