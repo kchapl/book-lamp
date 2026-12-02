@@ -658,6 +658,51 @@ describe('AddBookPage ISBN lookup', () => {
         expect(screen.getByText(/no details found/i)).toBeInTheDocument();
     });
 
+    it('keeps what a title-only lookup knows', async () => {
+        // The card needs an author, but the form can still carry the title,
+        // publisher and year so the reader only supplies the missing part.
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            publisher: 'Penguin Books',
+            publication_year: 2015,
+        });
+
+        renderPage();
+        await doLookup('9780143127741');
+
+        await waitFor(() => expect(field('title')?.value).toBe('The Body Keeps the Score'));
+        expect(field('publisher')?.value).toBe('Penguin Books');
+        expect(screen.getByText(/found some details/i)).toBeInTheDocument();
+        expect(screen.queryByText(/no details found/i)).toBeNull();
+    });
+
+    it('hides an edited form when another ISBN answers with a card', async () => {
+        lookup
+            .mockResolvedValueOnce({
+                id: 0,
+                title: 'Good Omens',
+                author: 'Neil Gaiman',
+                isbn13: '9780060853983',
+            })
+            .mockResolvedValueOnce({
+                id: 0,
+                title: 'Piranesi',
+                author: 'Susanna Clarke',
+                isbn13: '9781635575637',
+            });
+
+        const { container } = renderPage();
+        await doLookup('9780060853983');
+        fireEvent.click(await screen.findByText(/edit details/i));
+        await waitFor(() => expect(field('title')?.value).toBe('Good Omens'));
+
+        await doLookup('9781635575637');
+
+        await waitFor(() => expect(container.querySelector('.lookup-card')).not.toBeNull());
+        expect(container.querySelector('.add-book-form')).toBeNull();
+    });
+
     it('falls back to manual entry when the lookup fails', async () => {
         lookup.mockRejectedValue(new Error('HTTP 502: Lookup failed'));
 

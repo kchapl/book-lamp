@@ -254,10 +254,21 @@ const AddBookPage: React.FC = () => {
                     subjects: book.subjects,
                 });
             } else {
+                // A partial answer still contributes what it knows; the reader
+                // completes the rest in the form rather than retyping the title.
+                if (book) {
+                    setTitle(book.title || '');
+                    setSubtitle(book.subtitle || '');
+                    setAuthors(authorRowsFor(book));
+                    setPublisher(book.publisher || '');
+                    setYear(book.publication_year ? String(book.publication_year) : '');
+                }
                 setIsbnNotice(
-                    book?.thumbnail_url || book?.cover_url
-                        ? 'Found a cover for that ISBN. Fill in the title and author below.'
-                        : 'No details found for that ISBN. Fill them in below.'
+                    book && (book.title || book.author || book.publisher || book.publication_year)
+                        ? 'Found some details for that ISBN. Fill in the rest below.'
+                        : book?.thumbnail_url || book?.cover_url
+                          ? 'Found a cover for that ISBN. Fill in the title and author below.'
+                          : 'No details found for that ISBN. Fill them in below.'
                 );
                 setShowManualEntry(true);
             }
@@ -307,7 +318,7 @@ const AddBookPage: React.FC = () => {
         setSubtitle(found.subtitle || '');
         // The form states one Author per row, so the card's names hand over
         // as separate rows rather than one joined display string.
-        setAuthors(found.authors);
+        setAuthors(found.authors.length > 0 ? found.authors : ['']);
         setPublisher(found.publisher || '');
         setYear(found.publication_year ? String(found.publication_year) : '');
         setShowManualEntry(true);
@@ -574,8 +585,12 @@ const AddBookPage: React.FC = () => {
 
                 {found && (
                     <div className="lookup-card" role="group" aria-label={`Found ${found.title}`}>
-                        {found.thumbnail_url ? (
-                            <img className="lookup-card-cover" src={found.thumbnail_url} alt="" />
+                        {found.thumbnail_url || found.cover_url ? (
+                            <img
+                                className="lookup-card-cover"
+                                src={found.thumbnail_url || found.cover_url}
+                                alt=""
+                            />
                         ) : (
                             <div className="lookup-card-cover lookup-card-placeholder">📖</div>
                         )}
@@ -695,7 +710,7 @@ const AddBookPage: React.FC = () => {
                 )}
             </div>
 
-            {(showManualEntry || title || namedAuthors().length > 0) && (
+            {!found && (showManualEntry || title || namedAuthors().length > 0) && (
                 <form onSubmit={handleSubmit} className="add-book-form">
                     <p className="section-info">
                         Only know the title and author? Leave the ISBN blank: adding the Book will

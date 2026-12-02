@@ -39,6 +39,6 @@ test('the card hands its details to the form when the reader edits them', async 
 
     await expect(page.locator('.add-book-form')).toBeVisible();
     await expect(page.locator('#title input')).toHaveValue('Test Book');
-    await expect(page.locator('#author input')).toHaveValue('Test Author');
+    await expect(page.locator('#author-0 input')).toHaveValue('Test Author');
     await expect(page.locator('.lookup-card')).toHaveCount(0);
 });
