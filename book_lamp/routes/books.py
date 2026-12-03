@@ -26,7 +26,7 @@ from book_lamp.utils import (
     sort_books,
     subjects_for_book,
 )
-from book_lamp.utils.authors import display, parse
+from book_lamp.utils.authors import display, parse, stated_name_parts
 from book_lamp.utils.books import (
     cover_is_blank,
     full_title,
@@ -210,6 +210,34 @@ def _payload_authors(data: dict) -> list[str]:
     return parse(str(data.get("author", "") or ""))
 
 
+def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str] | None] | None:
+    """The given names and family names a payload states beside its Authors.
+
+    The list is parallel to `authors`; a null entry leaves that Author to the
+    split its name states. A pair that does not compose its name is refused
+    here, at the edge, rather than stored as a disagreement.
+    """
+    raw = data.get("author_parts")
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) != len(authors):
+        raise ValueError("author_parts must be a list parallel to authors")
+
+    parts: list[dict[str, str] | None] = []
+    for name, item in zip(authors, raw):
+        if item is None:
+            parts.append(None)
+            continue
+        if not isinstance(item, dict):
+            raise ValueError("each author_parts entry must be an object or null")
+        if item.get("given_names") is None and item.get("family_name") is None:
+            parts.append(None)
+            continue
+        given_names, family_name = stated_name_parts(name, item.get("given_names"), item.get("family_name"))
+        parts.append({"given_names": given_names, "family_name": family_name})
+    return parts
+
+
 def _book_data_authors(book_data: dict) -> list[str]:
     """The Authors a lookup result names.
 
@@ -325,7 +353,8 @@ def api_list_books():
     if sort_by not in SORT_OPTIONS:
         sort_by = "reading_date"
 
-    books = sort_books(books, sort_by=sort_by, readings=all_records)
+    author_parts = storage.get_author_name_parts([book["id"] for book in books]) if sort_by == "author" else None
+    books = sort_books(books, sort_by=sort_by, readings=all_records, author_parts=author_parts)
 
     latest_records = latest_reading_by_book(all_records)
     books = with_reading_status(books, all_records)
@@ -488,6 +517,14 @@ def api_create_book():
             422,
         )
 
+    # The stored name is the one the pair was checked against, so a long name
+    # cannot pass validation and then be rejected by the truncated write.
+    authors = [name[:200] for name in authors]
+    try:
+        author_parts = _payload_author_parts(data, authors)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
     publish_date = book_data.get("publish_date")
     year = parse_publication_year(str(publish_date) if publish_date else None)
     thumbnail_url = book_data.get("thumbnail_url")
@@ -497,7 +534,8 @@ def api_create_book():
             isbn13=isbn,
             title=title[:300],
             subtitle=(subtitle[:300] if subtitle else None),
-            authors=[name[:200] for name in authors],
+            authors=authors,
+            author_parts=author_parts,
             publication_year=year,
             thumbnail_url=(thumbnail_url[:500] if thumbnail_url else None),
             publisher=book_data.get("publisher"),
@@ -569,7 +607,11 @@ def api_update_book(book_id: int):
     # Only a title that still carries the subtitle submitted beside it is
     # reduced, so no surface reads the subtitle twice.
     title, subtitle = normalise_title_pair(data.get("title"), data.get("subtitle"), infer_subtitle=False)
-    authors = _payload_authors(data)
+    authors = [name[:200] for name in _payload_authors(data)]
+    try:
+        author_parts = _payload_author_parts(data, authors)
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
 
     if not title or not authors:
         return jsonify({"error": "title and at least one author are required"}), 400
@@ -601,7 +643,8 @@ def api_update_book(book_id: int):
             isbn13=isbn13,
             title=title[:300],
             subtitle=(subtitle[:300] if subtitle else None),
-            authors=[name[:200] for name in authors],
+            authors=authors,
+            author_parts=author_parts,
             publication_year=publication_year,
             thumbnail_url=(str(data.get("thumbnail_url", "") or "").strip() or None),
             publisher=(str(data.get("publisher", "") or "").strip() or None),

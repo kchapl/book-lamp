@@ -3,7 +3,14 @@ from datetime import datetime, timezone
 from typing import Any, List, Optional
 
 from book_lamp.services.stats_calculator import resolve_physical_format
-from book_lamp.utils.authors import display, one_author_per_name, parse
+from book_lamp.utils.authors import (
+    display,
+    fold_author_names,
+    identity,
+    name_parts,
+    parse,
+    stated_name_parts,
+)
 from book_lamp.utils.books import (
     Category,
     cover_is_blank,
@@ -43,6 +50,9 @@ class MockStorage:
         self.settings: dict[str, str] = {}
         self.next_book_id = 1
         self.next_reading_id = 1
+        # A stated pair of name parts, by the folded Author name; names with no
+        # entry fall back to the split the name itself states.
+        self.author_name_parts: dict[str, dict[str, Optional[str]]] = {}
         self._authorised = False  # Default to False for security and testing
 
     def prefetch(self) -> None:
@@ -169,12 +179,15 @@ class MockStorage:
         cover_url: Optional[str] = None,
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
+        author_parts: Optional[List[Optional[dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         from book_lamp.utils.books import normalize_isbn
 
         # One list and one display string, the string derived from the list, so
-        # this adapter and Postgres present a Book's authors the same way.
-        authors = one_author_per_name(authors)
+        # this adapter and Postgres present a Book's authors the same way. The
+        # fold happens with the parts, so a repeated credit keeps the first
+        # spelling's pair exactly as Postgres does.
+        authors = self._remember_author_parts(authors, author_parts)
         # A binding is stored as one of the four labels; a media type or a
         # language code arriving in the field names no binding and is dropped.
         physical_format = resolve_physical_format(physical_format)
@@ -210,6 +223,47 @@ class MockStorage:
         self.next_book_id += 1
         return book
 
+    def _remember_author_parts(
+        self,
+        authors: List[str],
+        author_parts: Optional[List[Optional[dict[str, str]]]],
+    ) -> List[str]:
+        """Fold the credits, recording a stated pair for the first spelling."""
+        folded = fold_author_names(authors, author_parts)
+        for name, given_names, family_name in folded:
+            if given_names is None and family_name is None:
+                continue
+            given_names, family_name = stated_name_parts(name, given_names, family_name)
+            self.author_name_parts[identity(name)] = {
+                "given_names": given_names,
+                "family_name": family_name,
+            }
+        return [name for name, _, _ in folded]
+
+    def _author_parts(self, authors: List[str]) -> List[dict[str, Optional[str]]]:
+        """The stored parts each name has, or the split the name itself states."""
+        parts: List[dict[str, Optional[str]]] = []
+        for name in authors:
+            stored = self.author_name_parts.get(identity(name))
+            if stored is None:
+                split = name_parts(name)
+                stored = (
+                    {"given_names": split[0], "family_name": split[1]}
+                    if split
+                    else {"given_names": None, "family_name": None}
+                )
+            parts.append(stored)
+        return parts
+
+    def get_author_name_parts(self, book_ids: Optional[List[int]] = None) -> dict[int, List[dict[str, Optional[str]]]]:
+        """Each Book's Authors' parts, beside the payload rather than in it."""
+        wanted = set(book_ids) if book_ids is not None else None
+        return {
+            book["id"]: self._author_parts(book.get("authors", []))
+            for book in self.books
+            if wanted is None or book["id"] in wanted
+        }
+
     def update_book(
         self,
         book_id: int,
@@ -232,10 +286,11 @@ class MockStorage:
         subtitle: Optional[str] = None,
         subjects: Optional[List[Any]] = None,
         physical_format_provided: bool = False,
+        author_parts: Optional[List[Optional[dict[str, str]]]] = None,
     ) -> dict[str, Any]:
         for book in self.books:
             if book["id"] == book_id:
-                authors = one_author_per_name(authors)
+                authors = self._remember_author_parts(authors, author_parts)
                 # The triple resolves through the one rule, shared with the
                 # Postgres adapter and the import paths (see ADR-0002). An edit
                 # that names a different category replaces the list, so the page

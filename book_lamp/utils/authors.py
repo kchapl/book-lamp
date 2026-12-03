@@ -18,11 +18,11 @@ Two rules keep the list authoritative:
   so :func:`identity` folds them away and one person keeps one page.
 
 :func:`slug` and :func:`matches` are how an Author gets a page, and
-:func:`sort_key` is how a shelf of Books is ordered by surname.
+:func:`sort_key` is how a shelf of Books is ordered by family name.
 """
 
 import re
-from typing import Iterable, List, Tuple
+from typing import Iterable, List, Mapping, Optional, Tuple
 
 
 def parse(text: str) -> List[str]:
@@ -92,16 +92,7 @@ def one_author_per_name(names: Iterable[str]) -> List[str]:
     The first spelling wins, so a Book keeps the name its source gave first and
     a provider that credits the same person twice cannot double the credit.
     """
-    kept: List[str] = []
-    seen: set[str] = set()
-    for name in names:
-        cleaned = str(name).strip()
-        key = identity(cleaned)
-        if not key or key in seen:
-            continue
-        seen.add(key)
-        kept.append(cleaned)
-    return kept
+    return [name for name, _, _ in fold_author_names(names)]
 
 
 def slug(name: str) -> str:
@@ -130,19 +121,139 @@ def matches(name: str, author_slug: str) -> bool:
     return re.sub(r"-+", "-", slug(name)) == re.sub(r"-+", "-", author_slug.strip().lower())
 
 
-def sort_key(name: str) -> Tuple[str, str]:
-    """Order one Author's name by surname, then given name, both lowercased.
+def name_parts(name: str) -> Optional[Tuple[str, str]]:
+    """The given names and family name a stored name states, if it states them.
 
-    "Last, First" says which part is the surname outright. Otherwise the last
-    word is taken as the surname, which is what "First Last" means.
+    Returns ``(given_names, family_name)`` for the two shapes a person's name is
+    written in: "Family, Given" and "Given Family". A single word, a name with
+    more than one comma, a role in parentheses or a list joined by ``&`` does not
+    state a split this function can defend, so it returns ``None`` rather than
+    guess (ADR-0005). A name whose comma halves repeat (the doubled Author of
+    #412) is not a "Family, Given" name either.
+    """
+    cleaned = " ".join(str(name or "").split())
+    if not cleaned or "&" in cleaned or "(" in cleaned or ")" in cleaned:
+        return None
+
+    if cleaned.count(",") == 1:
+        family_name, _, given_names = cleaned.partition(",")
+        family_name, given_names = family_name.strip(), given_names.strip()
+        if not family_name or not given_names:
+            return None
+        if family_name.casefold() == given_names.casefold():
+            return None
+        return (given_names, family_name)
+
+    if "," in cleaned:
+        return None
+
+    parts = cleaned.rsplit(" ", 1)
+    if len(parts) == 2 and parts[0] and parts[1]:
+        return (parts[0], parts[1])
+    return None
+
+
+def stated_name_parts(
+    name: str,
+    given_names: Optional[str],
+    family_name: Optional[str],
+) -> Tuple[str, str]:
+    """The pair a write states, refusing one that is not a reading of its name.
+
+    This is the one place a stated pair is checked, so the API and both storage
+    adapters answer the same way. One part without the other is a disagreement,
+    not a name, and so is a pair the written name cannot compose.
+    """
+    if given_names is None and family_name is None:
+        raise ValueError("no name parts were stated")
+    if given_names is None or family_name is None:
+        raise ValueError("given names and family name must be written together")
+
+    given, family = str(given_names).strip(), str(family_name).strip()
+    if not given or not family or not parts_match(name, given, family):
+        raise ValueError(f"the name parts do not read the Author's name {name!r}")
+    return (given, family)
+
+
+def resolve_name_parts(
+    name: str,
+    given_names: Optional[str] = None,
+    family_name: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """The parts to store beside a name: the stated pair, or the name's own split.
+
+    With neither part stated, the name's defensible split is used; a stated pair
+    is checked by `stated_name_parts`, so every caller answers the same way.
+    """
+    if given_names is None and family_name is None:
+        return name_parts(name) or (None, None)
+    return stated_name_parts(name, given_names, family_name)
+
+
+def fold_author_names(
+    names: Iterable[str],
+    author_parts: Optional[Iterable[Optional[Mapping[str, str]]]] = None,
+) -> List[Tuple[str, Optional[str], Optional[str]]]:
+    """One entry per Author, with its stated parts, in the order first credited.
+
+    Folding names and their parts together keeps the shared identity rule in one
+    place: a repeated credit is dropped with the parts that came with it, not
+    left to a second copy of the loop that could drift.
+    """
+    parts_list = list(author_parts) if author_parts is not None else []
+    kept: List[Tuple[str, Optional[str], Optional[str]]] = []
+    seen: set[str] = set()
+    for index, raw_name in enumerate(names):
+        name = str(raw_name).strip()
+        key = identity(name)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        part = parts_list[index] if index < len(parts_list) else None
+        given = str(part.get("given_names") or "").strip() or None if part else None
+        family = str(part.get("family_name") or "").strip() or None if part else None
+        kept.append((name, given, family))
+    return kept
+
+
+def parts_match(name: str, given_names: str, family_name: str) -> bool:
+    """Whether these parts are a reading of this name, in either shape.
+
+    A different but plausible split of the same words is allowed ("Ludwig" and
+    "van Beethoven" both read "Ludwig van Beethoven"); a pair naming different
+    people is not.
+    """
+    cleaned_name = " ".join(str(name or "").split())
+    composed = [
+        " ".join(f"{given_names} {family_name}".split()),
+        " ".join(f"{family_name}, {given_names}".split()),
+    ]
+    return any(composed_name.casefold() == cleaned_name.casefold() for composed_name in composed)
+
+
+def sort_key(
+    name: str,
+    given_names: Optional[str] = None,
+    family_name: Optional[str] = None,
+) -> Tuple[str, str]:
+    """Order one Author by family name, then given names, both lowercased.
+
+    When the Author has stored parts they decide the order, so a family name the
+    heuristic would misread (``van Beethoven``) sorts where a person would put
+    it. An Author with no stored parts falls back to the rule the app has always
+    used: "Family, Given" says which part is the family name outright, and
+    otherwise the last word is taken as it.
     """
     if not name or not name.strip():
         return ("", "")
 
+    if family_name and family_name.strip():
+        return (family_name.strip().lower(), (given_names or "").strip().lower())
+
     name = name.strip()
     if "," in name:
-        surname, _, given = name.partition(",")
-        return (surname.strip().lower(), given.strip().lower())
+        family, _, given = name.partition(",")
+        return (family.strip().lower(), given.strip().lower())
 
     parts = name.rsplit(" ", 1)
     if len(parts) == 2:

@@ -32,8 +32,25 @@ def _normalise_title_for_sort(title: str) -> str:
     return title_lower
 
 
-def sort_by_author(books: List[Dict[str, Any]], reverse: bool = False) -> List[Dict[str, Any]]:
-    """Sort books alphabetically by author (last name, then first name).
+AuthorNameParts = Dict[Any, List[Dict[str, Optional[str]]]]
+
+
+def _first_author_parts(
+    book: Dict[str, Any], author_parts: Optional[AuthorNameParts]
+) -> Tuple[Optional[str], Optional[str]]:
+    """The stored given names and family name of the Book's first Author, if any."""
+    parts = (author_parts or {}).get(book.get("id"))
+    if not parts or not isinstance(parts[0], dict):
+        return (None, None)
+    return (parts[0].get("given_names"), parts[0].get("family_name"))
+
+
+def sort_by_author(
+    books: List[Dict[str, Any]],
+    reverse: bool = False,
+    author_parts: Optional[AuthorNameParts] = None,
+) -> List[Dict[str, Any]]:
+    """Sort books alphabetically by author (family name, then given names).
 
     Handles multiple authors by using the first author for primary sort.
     Secondary sort: by title when authors are the same.
@@ -52,7 +69,8 @@ def sort_by_author(books: List[Dict[str, Any]], reverse: bool = False) -> List[D
             author = authors[0]
         else:
             author = book.get("author", "") or ""
-        last_name, first_name = author_sort_key(author)
+        given_names, family_name = _first_author_parts(book, author_parts)
+        last_name, first_name = author_sort_key(author, given_names, family_name)
         title = _normalise_title_for_sort(book.get("title", "") or "")
         return (last_name, first_name, title)
 
@@ -208,6 +226,7 @@ def sort_books(
     sort_by: str = "reading_date",
     readings: Optional[List[Dict[str, Any]]] = None,
     reverse: Optional[bool] = None,
+    author_parts: Optional[AuthorNameParts] = None,
 ) -> List[Dict[str, Any]]:
     """Sort books using the specified method.
 
@@ -229,6 +248,9 @@ def sort_books(
     if reverse is None:
         # Use defaults: reverse=True for date-based sorts, False for alphabetical
         reverse = sort_by in ("reading_date", "date_added", "year")
+
+    if sort_by == "author":
+        return sort_by_author(books, reverse, author_parts)
 
     # Special handling for reading_date which needs readings
     if sort_by == "reading_date":
