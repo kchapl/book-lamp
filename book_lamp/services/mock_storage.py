@@ -9,7 +9,7 @@ from book_lamp.utils.authors import (
     identity,
     name_parts,
     parse,
-    resolve_name_parts,
+    stated_name_parts,
 )
 from book_lamp.utils.books import (
     Category,
@@ -233,9 +233,7 @@ class MockStorage:
         for name, given_names, family_name in folded:
             if given_names is None and family_name is None:
                 continue
-            given_names, family_name = resolve_name_parts(name, given_names, family_name)
-            if given_names is None or family_name is None:
-                continue
+            given_names, family_name = stated_name_parts(name, given_names, family_name)
             self.author_name_parts[identity(name)] = {
                 "given_names": given_names,
                 "family_name": family_name,

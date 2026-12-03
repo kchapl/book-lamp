@@ -153,28 +153,41 @@ def name_parts(name: str) -> Optional[Tuple[str, str]]:
     return None
 
 
+def stated_name_parts(
+    name: str,
+    given_names: Optional[str],
+    family_name: Optional[str],
+) -> Tuple[str, str]:
+    """The pair a write states, refusing one that is not a reading of its name.
+
+    This is the one place a stated pair is checked, so the API and both storage
+    adapters answer the same way. One part without the other is a disagreement,
+    not a name, and so is a pair the written name cannot compose.
+    """
+    if given_names is None and family_name is None:
+        raise ValueError("no name parts were stated")
+    if given_names is None or family_name is None:
+        raise ValueError("given names and family name must be written together")
+
+    given, family = str(given_names).strip(), str(family_name).strip()
+    if not given or not family or not parts_match(name, given, family):
+        raise ValueError(f"the name parts do not read the Author's name {name!r}")
+    return (given, family)
+
+
 def resolve_name_parts(
     name: str,
     given_names: Optional[str] = None,
     family_name: Optional[str] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """The parts to store beside a name, refusing a pair that is not its reading.
+    """The parts to store beside a name: the stated pair, or the name's own split.
 
-    This is the one place a stated pair is checked, so the API and both storage
-    adapters answer the same way. One part without the other is a disagreement,
-    not a name, and so is a pair the written name cannot compose; with neither
-    stated, the name's own defensible split is used.
+    With neither part stated, the name's defensible split is used; a stated pair
+    is checked by `stated_name_parts`, so every caller answers the same way.
     """
-    if (given_names is None) != (family_name is None):
-        raise ValueError("given names and family name must be written together")
-
-    if given_names is not None and family_name is not None:
-        given, family = str(given_names).strip(), str(family_name).strip()
-        if not given or not family or not parts_match(name, given, family):
-            raise ValueError(f"the name parts do not read the Author's name {name!r}")
-        return (given, family)
-
-    return name_parts(name) or (None, None)
+    if given_names is None and family_name is None:
+        return name_parts(name) or (None, None)
+    return stated_name_parts(name, given_names, family_name)
 
 
 def fold_author_names(

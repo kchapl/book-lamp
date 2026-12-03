@@ -26,7 +26,7 @@ from book_lamp.utils import (
     sort_books,
     subjects_for_book,
 )
-from book_lamp.utils.authors import display, parse, resolve_name_parts
+from book_lamp.utils.authors import display, parse, stated_name_parts
 from book_lamp.utils.books import (
     cover_is_blank,
     full_title,
@@ -233,12 +233,8 @@ def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str]
         if item.get("given_names") is None and item.get("family_name") is None:
             parts.append(None)
             continue
-        given_names, family_name = resolve_name_parts(name, item.get("given_names"), item.get("family_name"))
-        parts.append(
-            {"given_names": given_names, "family_name": family_name}
-            if given_names is not None and family_name is not None
-            else None
-        )
+        given_names, family_name = stated_name_parts(name, item.get("given_names"), item.get("family_name"))
+        parts.append({"given_names": given_names, "family_name": family_name})
     return parts
 
 
