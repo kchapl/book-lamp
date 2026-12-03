@@ -26,6 +26,19 @@ interface DiscoveredRow {
     copyLabel?: string;
 }
 
+/** What a successful lookup found, as the confirmation card states it. */
+interface FoundBook {
+    isbn: string;
+    title: string;
+    subtitle?: string;
+    authors: string[];
+    publisher?: string;
+    publication_year?: number;
+    thumbnail_url?: string;
+    cover_url?: string;
+    subjects?: Book['subjects'];
+}
+
 /** An ISBN as the metadata providers and the store use it: digits only. */
 const normalizeIsbn = (value: string) => value.replace(/[-\s]/g, '');
 
@@ -109,6 +122,10 @@ const AddBookPage: React.FC = () => {
         isbn: string;
         subjects: NonNullable<Book['subjects']>;
     } | null>(null);
+    // What a scan or ISBN lookup found, shown where the reader is already
+    // looking. The form stays out of the way until they ask for it, so nothing
+    // fills behind the card and the page never reads as a scan that did nothing.
+    const [found, setFound] = useState<FoundBook | null>(null);
     const [loading, setLoading] = useState(false);
     const [showManualEntry, setShowManualEntry] = useState(false);
     // The editions a title-and-author search found. More than one means the
@@ -206,7 +223,9 @@ const AddBookPage: React.FC = () => {
         setLoading(true);
         setIsbnError(null);
         setIsbnNotice(null);
-        
+        // An earlier answer is about an ISBN the reader has finished with.
+        setFound(null);
+
         try {
             const book = await lookupISBN(cleanIsbn);
             if (superseded()) return;
@@ -221,17 +240,45 @@ const AddBookPage: React.FC = () => {
                 });
                 setLookupSubjects(book.subjects?.length ? { isbn: cleanIsbn, subjects: book.subjects } : null);
             }
-            if (book && (book.title || book.author)) {
-                setTitle(book.title || '');
-                setSubtitle(book.subtitle || '');
-                setAuthors(authorRowsFor(book));
-                setPublisher(book.publisher || '');
-                setYear(book.publication_year ? String(book.publication_year) : '');
+            const foundAuthors = authorsOf(book ?? { authors: [], author: '' });
+            if (book && book.title && foundAuthors.length > 0) {
+                setFound({
+                    isbn: cleanIsbn,
+                    title: book.title,
+                    subtitle: book.subtitle,
+                    authors: foundAuthors,
+                    publisher: book.publisher,
+                    publication_year: book.publication_year,
+                    thumbnail_url: book.thumbnail_url,
+                    cover_url: book.cover_url,
+                    subjects: book.subjects,
+                });
             } else {
+                const hasMetadata = Boolean(
+                    book &&
+                        (book.title ||
+                            book.subtitle ||
+                            book.publisher ||
+                            book.publication_year ||
+                            foundAuthors.length > 0)
+                );
+                // A partial answer still contributes what it knows; the reader
+                // completes the rest in the form rather than retyping the title.
+                // A cover-only answer knows no fields, so the ones already typed
+                // stay as they are.
+                if (book && hasMetadata) {
+                    setTitle(book.title || '');
+                    setSubtitle(book.subtitle || '');
+                    setAuthors(authorRowsFor(book));
+                    setPublisher(book.publisher || '');
+                    setYear(book.publication_year ? String(book.publication_year) : '');
+                }
                 setIsbnNotice(
-                    book?.thumbnail_url || book?.cover_url
-                        ? 'Found a cover for that ISBN. Fill in the title and author below.'
-                        : 'No details found for that ISBN. Fill them in below.'
+                    hasMetadata
+                        ? 'Found some details for that ISBN. Fill in the rest below.'
+                        : book?.thumbnail_url || book?.cover_url
+                          ? 'Found a cover for that ISBN. Fill in the title and author below.'
+                          : 'No details found for that ISBN. Fill them in below.'
                 );
                 setShowManualEntry(true);
             }
@@ -245,6 +292,47 @@ const AddBookPage: React.FC = () => {
         } finally {
             setLoading(false);
         }
+    };
+
+    /** Add the Book exactly as the card states it, and open it. */
+    const handleAddFound = async () => {
+        if (!found) return;
+        setLoading(true);
+        setIsbnError(null);
+
+        try {
+            const book = await createBook({
+                title: found.title,
+                subtitle: found.subtitle,
+                authors: found.authors,
+                isbn: found.isbn,
+                publisher: found.publisher,
+                publication_year: found.publication_year,
+                thumbnail_url: found.thumbnail_url,
+                cover_url: found.cover_url,
+                subjects: found.subjects,
+            });
+            navigate(`/books/${book.id}`);
+        } catch (err) {
+            console.error('Failed to create book:', err);
+            setIsbnError('Failed to add that book. Edit the details and try again.');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    /** Hand the card's details to the form, which is where a detail is corrected. */
+    const handleEditFound = () => {
+        if (!found) return;
+        setTitle(found.title);
+        setSubtitle(found.subtitle || '');
+        // The form states one Author per row, so the card's names hand over
+        // as separate rows rather than one joined display string.
+        setAuthors(found.authors.length > 0 ? found.authors : ['']);
+        setPublisher(found.publisher || '');
+        setYear(found.publication_year ? String(found.publication_year) : '');
+        setShowManualEntry(true);
+        setFound(null);
     };
 
     /** Ask the metadata providers which editions match the title and author. */
@@ -492,7 +580,13 @@ const AddBookPage: React.FC = () => {
                     <Button variant="tonal" onClick={scanning ? stopScanner : startScanner}>
                         {scanning ? 'Stop Scanner' : '📷 Scan Barcode'}
                     </Button>
-                    <Button variant="text" onClick={() => setShowManualEntry(true)}>
+                    <Button
+                        variant="text"
+                        onClick={() => {
+                            setFound(null);
+                            setShowManualEntry(true);
+                        }}
+                    >
                         Enter title &amp; author
                     </Button>
                 </div>
@@ -504,6 +598,35 @@ const AddBookPage: React.FC = () => {
                 {scannerError && <p className="error-message">{scannerError}</p>}
                 {isbnError && <p className="error-message">{isbnError}</p>}
                 {isbnNotice && <p className="lookup-notice">{isbnNotice}</p>}
+
+                {found && (
+                    <div className="lookup-card" role="group" aria-label={`Found ${found.title}`}>
+                        {found.thumbnail_url || found.cover_url ? (
+                            <img
+                                className="lookup-card-cover"
+                                src={found.thumbnail_url || found.cover_url}
+                                alt=""
+                            />
+                        ) : (
+                            <div className="lookup-card-cover lookup-card-placeholder">📖</div>
+                        )}
+                        <div className="lookup-card-details">
+                            <p className="lookup-card-kicker">Found this book</p>
+                            <h2 className="lookup-card-title">{found.title}</h2>
+                            {found.subtitle && <p className="lookup-card-subtitle">{found.subtitle}</p>}
+                            <p className="lookup-card-author">{found.authors.join(', ')}</p>
+                            <p className="book-identity">ISBN {found.isbn}</p>
+                        </div>
+                        <div className="lookup-card-actions">
+                            <Button variant="filled" onClick={handleAddFound} disabled={loading}>
+                                {loading ? 'Adding...' : 'Add this book'}
+                            </Button>
+                            <Button variant="text" onClick={handleEditFound}>
+                                Edit details
+                            </Button>
+                        </div>
+                    </div>
+                )}
             </div>
 
             <div className="discover-section">
@@ -603,7 +726,7 @@ const AddBookPage: React.FC = () => {
                 )}
             </div>
 
-            {(showManualEntry || title || namedAuthors().length > 0) && (
+            {!found && (showManualEntry || title || namedAuthors().length > 0) && (
                 <form onSubmit={handleSubmit} className="add-book-form">
                     <p className="section-info">
                         Only know the title and author? Leave the ISBN blank: adding the Book will
