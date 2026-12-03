@@ -22,8 +22,8 @@ logger = logging.getLogger(__name__)
 # How many days before the cached recommendations are considered stale.
 CACHE_TTL_DAYS = 7
 
-# Minimum rating a book must have to be used as an input.
-MIN_RATING = 4
+#: Only a five-star Book is a favourite strong enough to recommend from.
+FAVOURITE_RATING = 5
 
 # Number of recent liked books to feed into the prompt.
 MAX_LIKED_BOOKS = 5
@@ -61,7 +61,7 @@ def _is_cache_stale(recommendations: List[Dict[str, Any]]) -> bool:
 
 
 def get_liked_books(storage: Any) -> List[Dict[str, Any]]:
-    """Return books with high ratings from completed readings (pure)."""
+    """Return the reader's five-star Books from completed readings (pure)."""
     all_books = storage.get_all_books()
     all_records = storage.get_readings()
 
@@ -77,7 +77,7 @@ def get_liked_books(storage: Any) -> List[Dict[str, Any]]:
                 rating = int(float(rating))
             except (ValueError, TypeError):
                 rating = 0
-        if rating < MIN_RATING:
+        if rating < FAVOURITE_RATING:
             continue
 
         book = book_map.get(record["book_id"])
@@ -89,6 +89,7 @@ def get_liked_books(storage: Any) -> List[Dict[str, Any]]:
                     # name them all alike and lose which one was rated.
                     "title": full_title(book["title"], book.get("subtitle")),
                     "author": book.get("author", ""),
+                    "series": book.get("series") or "",
                     "end_date": record.get("end_date") or "",
                 }
             )
