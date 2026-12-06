@@ -97,7 +97,9 @@ reading "$hail_mary" '{"status":"Completed","start_date":"2024-04-01","end_date"
 reading "$earthsea" '{"status":"Abandoned","start_date":"2024-01-05","end_date":"2024-01-16","rating":0}'
 reading "$overstory" '{"status":"Completed","start_date":"2025-01-08","end_date":"2025-02-27","rating":4}'
 reading "$thinking" '{"status":"Abandoned","start_date":"2023-11-02","end_date":"2023-11-09","rating":0}'
-reading "$left_hand" '{"status":"Completed","start_date":"2025-06-01","end_date":"2025-06-09","rating":0}'
+# A finished Reading is always rated in the app (the form opens on five stars and
+# the field floors at one), so the demo gives every Completed Reading a score.
+reading "$left_hand" '{"status":"Completed","start_date":"2025-06-01","end_date":"2025-06-09","rating":4}'
 reading "$final_empire" '{"status":"In Progress","start_date":"2026-11-15","rating":0}'
 reading "$way_of_kings" '{"status":"In Progress","start_date":"2026-12-02","rating":0}'
 
