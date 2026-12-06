@@ -7,6 +7,7 @@ import { Button, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
 import { useUrlFilters } from '../hooks/useUrlFilters';
+import { PrototypeBooks, PrototypeSwitcher, usePrototypeHistory, usePrototypeVariant } from './prototype';
 import type { Book, BooksFilters } from '../types';
 
 /**
@@ -49,6 +50,12 @@ const BooksPage: React.FC = () => {
 
     const books = data?.books ?? [];
     const categories = data?.categories ?? [];
+
+    // PROTOTYPE — `?variant=` swaps the grid for an experimental book-centric
+    // layout. Without it the real page renders, untouched. The Reading Log is
+    // fetched only to give a card its book's current outcome (see ./prototype).
+    const variant = usePrototypeVariant();
+    const prototypeHistory = usePrototypeHistory(variant !== null);
 
     /** Apply a filter, leaving search mode: the search box is not a filter. */
     const applyFilter = (update: Record<string, string>) => setUrlFilters({ ...update, q: '' });
@@ -188,6 +195,8 @@ const BooksPage: React.FC = () => {
                             : 'Books you start reading will appear here.'}
                     </p>
                 </div>
+            ) : variant ? (
+                <PrototypeBooks variant={variant} books={books} history={prototypeHistory} />
             ) : (
                 <div className="exhibit-grid">
                     {books.map((book) => (
@@ -197,6 +206,8 @@ const BooksPage: React.FC = () => {
             )}
 
             {error && <p className="error-message">{error}</p>}
+
+            {variant && <PrototypeSwitcher variant={variant} />}
         </div>
     );
 };
