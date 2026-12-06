@@ -18,10 +18,13 @@ import './prototype.css';
 import type { Book, Reading } from '../../types';
 import { getBooks, getHistory } from '../../services/api';
 import { useResource } from '../../hooks/useResource';
-import type { VariantKey } from './variants';
-import { ChronicleReadings, IndexBooks } from './VariantIndexChronicle';
+import type { BookVariantKey, ReadingVariantKey } from './variants';
+import { StripBooks } from './VariantCornerStrip';
+import { DateCardReadings } from './VariantDateCards';
+import { LabelCardReadings } from './VariantLabelCards';
 import { LanesBooks, RiverReadings } from './VariantLanesRiver';
-import { LedgerReadings, ShelfBooks } from './VariantShelfLedger';
+import { RegisterReadings } from './VariantRegister';
+import { ShelfBooks } from './VariantShelf';
 import { PrototypeSwitcher } from './PrototypeSwitcher';
 
 /** The collection, for the categories the Reading Log does not carry. */
@@ -46,7 +49,7 @@ export function usePrototypeHistory(enabled: boolean): Reading[] {
 
 /** My Books, drawn by the chosen variant. */
 export const PrototypeBooks: React.FC<{
-    variant: VariantKey;
+    variant: BookVariantKey;
     books: Book[];
     history: Reading[];
 }> = ({ variant, books, history }) => {
@@ -56,26 +59,28 @@ export const PrototypeBooks: React.FC<{
         case 'B':
             return <LanesBooks books={books} history={history} />;
         case 'C':
-            return <IndexBooks books={books} history={history} />;
+            return <StripBooks books={books} history={history} />;
     }
 };
 
-/** History, drawn by the chosen variant. */
+/** Readings, drawn by the chosen variant. */
 export const PrototypeReadings: React.FC<{
-    variant: VariantKey;
+    variant: ReadingVariantKey;
     history: Reading[];
     books: Book[];
 }> = ({ variant, history, books }) => {
     switch (variant) {
-        case 'A':
-            return <LedgerReadings history={history} books={books} />;
         case 'B':
             return <RiverReadings history={history} books={books} />;
-        case 'C':
-            return <ChronicleReadings history={history} books={books} />;
+        case 'D':
+            return <RegisterReadings history={history} books={books} />;
+        case 'E':
+            return <DateCardReadings history={history} books={books} />;
+        case 'F':
+            return <LabelCardReadings history={history} books={books} />;
     }
 };
 
 export { PrototypeSwitcher };
-export { usePrototypeVariant } from './usePrototypeVariant';
-export type { VariantKey } from './variants';
+export { useBookVariant, useReadingVariant } from './usePrototypeVariant';
+export type { BookVariantKey, ReadingVariantKey } from './variants';

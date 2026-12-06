@@ -1,79 +1,111 @@
 /**
  * PROTOTYPE — throwaway.
  *
- * The variant lives in `?variant=` so it is shareable and reload-stable, and a
- * copy is kept in session storage so following the nav from My Books to History
- * keeps the same pair. Nothing resolves to a variant without the query
- * parameter having been asked for at least once in this tab, so a production
- * build never shows the variant pages or the switcher unbidden.
+ * Two axes, two parameters (`?variant=` for books, `?readings=` for readings), so
+ * the two surfaces can be judged independently. Each choice is also kept in
+ * session storage under its own key, so following the nav keeps both.
+ *
+ * Nothing resolves to a variant without the parameter having been asked for at
+ * least once in this tab, so a production build never shows the variants or the
+ * switcher unbidden.
  */
 import { useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { isVariantKey, VariantKey } from './variants';
+import {
+    BookVariantKey,
+    BOOK_VARIANTS,
+    ReadingVariantKey,
+    READING_VARIANTS,
+    VariantAxis,
+} from './variants';
 
-const STORAGE_KEY = 'book-lamp-prototype-variant';
+const PARAM: Record<VariantAxis, string> = {
+    books: 'variant',
+    readings: 'readings',
+};
 
-function remembered(): VariantKey | null {
+const STORAGE_KEY: Record<VariantAxis, string> = {
+    books: 'book-lamp-prototype-books',
+    readings: 'book-lamp-prototype-readings',
+};
+
+function remembered(axis: VariantAxis, allowed: readonly string[]): string | null {
     try {
-        const value = window.sessionStorage.getItem(STORAGE_KEY);
-        return isVariantKey(value) ? value : null;
+        const value = window.sessionStorage.getItem(STORAGE_KEY[axis]);
+        return value && allowed.includes(value) ? value : null;
     } catch {
         return null;
     }
 }
 
-function remember(variant: VariantKey | null): void {
+function remember(axis: VariantAxis, value: string | null): void {
     try {
-        if (variant) {
-            window.sessionStorage.setItem(STORAGE_KEY, variant);
+        if (value) {
+            window.sessionStorage.setItem(STORAGE_KEY[axis], value);
         } else {
-            window.sessionStorage.removeItem(STORAGE_KEY);
+            window.sessionStorage.removeItem(STORAGE_KEY[axis]);
         }
     } catch {
         // Storage can be denied; the URL alone is still enough to switch.
     }
 }
 
-/** The variant being looked at, or null for the real pages. */
-export function usePrototypeVariant(): VariantKey | null {
+function useVariant(axis: VariantAxis, allowed: readonly string[]): string | null {
     const [searchParams] = useSearchParams();
-    const fromUrl = searchParams.get('variant');
-    return isVariantKey(fromUrl) ? fromUrl : remembered();
+    const fromUrl = searchParams.get(PARAM[axis]);
+    if (fromUrl && allowed.includes(fromUrl)) return fromUrl;
+    return remembered(axis, allowed);
 }
 
-/** Write the variant to the URL (replacing the history entry) and to the tab. */
-export function useSetPrototypeVariant(): (variant: VariantKey) => void {
+/** The books variant being looked at, or null for the real grid. */
+export function useBookVariant(): BookVariantKey | null {
+    return useVariant(
+        'books',
+        BOOK_VARIANTS.map((variant) => variant.key)
+    ) as BookVariantKey | null;
+}
+
+/** The readings variant being looked at, or null for the real log. */
+export function useReadingVariant(): ReadingVariantKey | null {
+    return useVariant(
+        'readings',
+        READING_VARIANTS.map((variant) => variant.key)
+    ) as ReadingVariantKey | null;
+}
+
+/** Write one axis' variant to the URL (replacing the history entry) and the tab. */
+export function useSetPrototypeVariant(axis: VariantAxis): (variant: string) => void {
     const [, setSearchParams] = useSearchParams();
 
     return useCallback(
-        (variant: VariantKey) => {
-            remember(variant);
+        (variant: string) => {
+            remember(axis, variant);
             setSearchParams(
                 (current) => {
                     const next = new URLSearchParams(current);
-                    next.set('variant', variant);
+                    next.set(PARAM[axis], variant);
                     return next;
                 },
                 { replace: true }
             );
         },
-        [setSearchParams]
+        [axis, setSearchParams]
     );
 }
 
-/** Leave the prototype for the real page, keeping every filter that was set. */
-export function useExitPrototype(): () => void {
+/** Leave one axis for the real page, keeping every filter that was set. */
+export function useExitPrototype(axis: VariantAxis): () => void {
     const [, setSearchParams] = useSearchParams();
 
     return useCallback(() => {
-        remember(null);
+        remember(axis, null);
         setSearchParams(
             (current) => {
                 const next = new URLSearchParams(current);
-                next.delete('variant');
+                next.delete(PARAM[axis]);
                 return next;
             },
             { replace: true }
         );
-    }, [setSearchParams]);
+    }, [axis, setSearchParams]);
 }

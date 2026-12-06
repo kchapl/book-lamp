@@ -7,7 +7,7 @@ import { Button, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
 import { useUrlFilters } from '../hooks/useUrlFilters';
-import { PrototypeBooks, PrototypeSwitcher, usePrototypeHistory, usePrototypeVariant } from './prototype';
+import { PrototypeBooks, PrototypeSwitcher, useBookVariant, usePrototypeHistory } from './prototype';
 import type { Book, BooksFilters } from '../types';
 
 /**
@@ -54,7 +54,7 @@ const BooksPage: React.FC = () => {
     // PROTOTYPE — `?variant=` swaps the grid for an experimental book-centric
     // layout. Without it the real page renders, untouched. The Reading Log is
     // fetched only to give a card its book's current outcome (see ./prototype).
-    const variant = usePrototypeVariant();
+    const variant = useBookVariant();
     const prototypeHistory = usePrototypeHistory(variant !== null);
 
     /** Apply a filter, leaving search mode: the search box is not a filter. */
@@ -207,7 +207,7 @@ const BooksPage: React.FC = () => {
 
             {error && <p className="error-message">{error}</p>}
 
-            {variant && <PrototypeSwitcher variant={variant} />}
+            {variant && <PrototypeSwitcher axis="books" current={variant} />}
         </div>
     );
 };

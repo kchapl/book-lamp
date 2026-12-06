@@ -7,7 +7,7 @@ import { useResource } from '../hooks/useResource';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import { formatDate } from '../utils/format';
 import { RATED_STATUS, statusClass } from '../utils/status';
-import { PrototypeReadings, PrototypeSwitcher, usePrototypeBooks, usePrototypeVariant } from './prototype';
+import { PrototypeReadings, PrototypeSwitcher, usePrototypeBooks, useReadingVariant } from './prototype';
 import type { Book, HistoryFilters, Reading } from '../types';
 
 /** The reading log's filters, as they appear in the URL. */
@@ -49,7 +49,7 @@ const HistoryPage: React.FC = () => {
     // reading-centric layout. Without it the real page renders, untouched. The
     // collection is fetched only for the categories a Reading does not carry
     // (see ./prototype).
-    const variant = usePrototypeVariant();
+    const variant = useReadingVariant();
     const prototypeBooks = usePrototypeBooks(variant !== null);
 
     // Group by the Book itself, not by its title. A plain object keyed by title
@@ -178,7 +178,7 @@ const HistoryPage: React.FC = () => {
 
             {error && <p className="error-message">{error}</p>}
 
-            {variant && <PrototypeSwitcher variant={variant} />}
+            {variant && <PrototypeSwitcher axis="readings" current={variant} />}
         </div>
     );
 };

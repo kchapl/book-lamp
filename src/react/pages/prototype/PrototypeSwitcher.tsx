@@ -1,19 +1,29 @@
 /**
- * PROTOTYPE — throwaway. The floating bar that flips between variants.
+ * PROTOTYPE — throwaway. The floating bar that flips between the options for the
+ * surface it is on.
  *
  * Deliberately styled off the design language (inverse surface, pill, elevation
  * 3) so it reads as a tool sitting on top of the page, not as part of it.
  */
 import React, { useEffect } from 'react';
-import { PROTOTYPE_VARIANTS, VariantKey } from './variants';
+import { VariantAxis, variantsFor } from './variants';
 import { useExitPrototype, useSetPrototypeVariant } from './usePrototypeVariant';
 
-export const PrototypeSwitcher: React.FC<{ variant: VariantKey }> = ({ variant }) => {
-    const setVariant = useSetPrototypeVariant();
-    const exit = useExitPrototype();
+interface PrototypeSwitcherProps {
+    axis: VariantAxis;
+    current: string;
+}
 
-    const index = PROTOTYPE_VARIANTS.findIndex((entry) => entry.key === variant);
-    const current = PROTOTYPE_VARIANTS[index];
+export const PrototypeSwitcher: React.FC<PrototypeSwitcherProps> = ({ axis, current }) => {
+    const setVariant = useSetPrototypeVariant(axis);
+    const exit = useExitPrototype(axis);
+    const options = variantsFor(axis);
+
+    const index = Math.max(
+        0,
+        options.findIndex((entry) => entry.key === current)
+    );
+    const option = options[index];
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -27,35 +37,34 @@ export const PrototypeSwitcher: React.FC<{ variant: VariantKey }> = ({ variant }
 
             event.preventDefault();
             const step = event.key === 'ArrowLeft' ? -1 : 1;
-            const next = PROTOTYPE_VARIANTS[(index + step + PROTOTYPE_VARIANTS.length) % PROTOTYPE_VARIANTS.length];
-            setVariant(next.key);
+            setVariant(options[(index + step + options.length) % options.length].key);
         };
 
         window.addEventListener('keydown', onKeyDown);
         return () => window.removeEventListener('keydown', onKeyDown);
-    }, [index, setVariant]);
+    }, [index, options, setVariant]);
 
     return (
-        <div className="pt-switcher" role="group" aria-label="Prototype variant">
-            <span className="pt-switcher-tag">Prototype</span>
+        <div className="pt-switcher" role="group" aria-label={`Prototype variant for ${axis}`}>
+            <span className="pt-switcher-tag">Prototype · {axis}</span>
 
             <button
                 type="button"
                 className="pt-switcher-step"
-                onClick={() => setVariant(PROTOTYPE_VARIANTS[(index - 1 + PROTOTYPE_VARIANTS.length) % PROTOTYPE_VARIANTS.length].key)}
+                onClick={() => setVariant(options[(index - 1 + options.length) % options.length].key)}
                 aria-label="Previous variant"
             >
                 ‹
             </button>
 
             <span className="pt-switcher-label" aria-live="polite">
-                {current.key} · {current.label}
+                {option.key} · {option.label}
             </span>
 
             <button
                 type="button"
                 className="pt-switcher-step"
-                onClick={() => setVariant(PROTOTYPE_VARIANTS[(index + 1) % PROTOTYPE_VARIANTS.length].key)}
+                onClick={() => setVariant(options[(index + 1) % options.length].key)}
                 aria-label="Next variant"
             >
                 ›
