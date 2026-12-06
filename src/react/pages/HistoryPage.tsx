@@ -1,25 +1,25 @@
 import React from 'react';
-import { useSearchParams } from 'react-router-dom';
-import BookExhibit from '../components/BookExhibit';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getHistory } from '../services/api';
 import { Button, Select, SelectOption } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useUrlFilters } from '../hooks/useUrlFilters';
-import { formatDate } from '../utils/format';
-import { RATED_STATUS, statusClass } from '../utils/status';
-import { PrototypeReadings, PrototypeSwitcher, useReadingVariant } from './prototype';
-import type { Book, HistoryFilters, Reading } from '../types';
+import { DurationBadge, Outcome } from '../components/ReadingOutcome';
+import { anchorDate, dayMonthYear, groupedBy, monthYear } from '../utils/readings';
+import type { HistoryFilters } from '../types';
 
 /** The reading log's filters, as they appear in the URL. */
 const FILTER_KEYS = ['status', 'min_rating', 'year', 'sort'] as const;
 
-/** One Book's Readings, as the log groups them for display. */
-interface HistoryGroup {
-    bookId: number;
-    book: Book;
-    records: Reading[];
-}
-
+/**
+ * Readings — the Reading Log as a ledger.
+ *
+ * One line per Reading, filed under the month it happened in, the dates in the
+ * lead and no covers: a Reading is what happened and how it ended, so the line
+ * carries the Book's title and author, the outcome and how long it took. A Book
+ * with several attempts has several lines here — that is the point of the
+ * surface, and My Books is where the Book is one card.
+ */
 const HistoryPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const { values, set: setUrlFilters, clear } = useUrlFilters(FILTER_KEYS);
@@ -44,39 +44,13 @@ const HistoryPage: React.FC = () => {
     const history = data?.history ?? [];
     const statuses = data?.statuses ?? [];
     const hasActiveFilters = values.status || values.min_rating || values.year;
+    const sort = values.sort || 'date_desc';
 
-    // PROTOTYPE — `?readings=` swaps the grouped-by-book log for an experimental
-    // reading-centric layout. Without it the real page renders, untouched.
-    const variant = useReadingVariant();
-
-    // Group by the Book itself, not by its title. A plain object keyed by title
-    // enumerates integer-like keys first — which hoists a Book called "1983" to
-    // the top of the log whatever the sort — and folds two Books that share a
-    // title into one group. A Map keyed by the Reading's book_id keeps both the
-    // order the API returned and the Books apart.
-    const groupedHistory = history.reduce((groups, record) => {
-        const group = groups.get(record.book_id);
-        if (group) {
-            group.records.push(record);
-        } else {
-            groups.set(record.book_id, {
-                bookId: record.book_id,
-                book: {
-                    id: record.book_id,
-                    title: record.book_title_main || record.book_title || 'Unknown Book',
-                    subtitle: record.book_subtitle,
-                    author: record.book_author,
-                    authors: record.book_authors,
-                    thumbnail_url: record.book_thumbnail_url,
-                    cover_url: record.book_cover_url,
-                    publication_year: record.book_publication_year,
-                    latest_status: record.latest_status,
-                },
-                records: [record],
-            });
-        }
-        return groups;
-    }, new Map<number, HistoryGroup>());
+    // Month headings only mean something while the log is in date order: the
+    // other sorts would start a new heading each time a month came round again.
+    const months = sort.startsWith('date')
+        ? groupedBy(history, (reading) => monthYear(anchorDate(reading)))
+        : [{ key: '', items: history }];
 
     return (
         <div className="history-page">
@@ -113,7 +87,7 @@ const HistoryPage: React.FC = () => {
                     <Select
                         id="history-sort"
                         label="Sort"
-                        value={values.sort || 'date_desc'}
+                        value={sort}
                         onValueChange={(value) => setUrlFilters({ sort: value })}
                     >
                         <SelectOption value="date_desc">Newest First</SelectOption>
@@ -138,44 +112,61 @@ const HistoryPage: React.FC = () => {
                     <p>Every reading you start, finish or stop is listed here.</p>
                     <Button variant="filled" to="/books">Browse Books</Button>
                 </div>
-            ) : variant ? (
-                <PrototypeReadings variant={variant} history={history} />
             ) : (
-                <div className="history-list">
-                    {[...groupedHistory.values()].map((group) => (
-                        <div key={group.bookId} className="history-group">
-                            <div className="history-book">
-                                <BookExhibit book={group.book} titleAs="h2" showStatus={false} />
-                            </div>
-                            <div className="records-list">
-                                {group.records.map((record) => (
-                                    <div key={record.id} className="history-record">
-                                        <div className="record-main">
-                                            <span className={`status-badge ${statusClass(record.status)}`}>
-                                                {record.status}
+                <div className="ledger">
+                    {months.map((month) => (
+                        <section key={month.key || 'sorted'} className="ledger-month">
+                            {month.key && <h2 className="ledger-heading">{month.key}</h2>}
+
+                            <ol className="ledger-rows">
+                                {month.items.map((reading) => {
+                                    const open = reading.status === 'In Progress';
+
+                                    return (
+                                        <li key={reading.id} className="ledger-row">
+                                            <span className="ledger-date">
+                                                {dayMonthYear(anchorDate(reading))}
                                             </span>
-                                            {record.status === RATED_STATUS && record.rating ? (
-                                                <span className="rating">{'★'.repeat(record.rating)}{'☆'.repeat(5 - record.rating)}</span>
-                                            ) : null}
-                                            <span className="dates">
-                                                {formatDate(record.start_date)} –{' '}
-                                                {record.end_date ? formatDate(record.end_date) : 'Present'}
+
+                                            <span className="ledger-body">
+                                                <Link
+                                                    className="ledger-title"
+                                                    to={`/books/${reading.book_id}`}
+                                                >
+                                                    {reading.book_title_main ||
+                                                        reading.book_title ||
+                                                        'Unknown Book'}
+                                                </Link>
+                                                <span className="ledger-meta">
+                                                    <span>{reading.book_author || 'Unknown author'}</span>
+                                                    {/* The date rail already gives the end, so the line
+                                                        only says where the Reading began. */}
+                                                    {!open && reading.start_date && (
+                                                        <span className="ledger-span">
+                                                            · started {dayMonthYear(reading.start_date)}
+                                                        </span>
+                                                    )}
+                                                </span>
                                             </span>
-                                        </div>
-                                        {record.notes && (
-                                            <p className="notes">{record.notes}</p>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+
+                                            <span className="ledger-verdict">
+                                                <Outcome status={reading.status} rating={reading.rating} />
+                                                <DurationBadge
+                                                    start={reading.start_date}
+                                                    end={reading.end_date}
+                                                    open={open}
+                                                />
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </section>
                     ))}
                 </div>
             )}
 
             {error && <p className="error-message">{error}</p>}
-
-            {variant && <PrototypeSwitcher axis="readings" current={variant} />}
         </div>
     );
 };

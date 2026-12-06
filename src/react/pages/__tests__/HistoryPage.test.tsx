@@ -1,15 +1,14 @@
 /**
- * The Reading Log's grouping.
+ * Readings, the Reading Log as a ledger.
  *
- * The log arrives from the API already in the order the chosen sort asked for,
- * and the page groups it by Book for display. Keying those groups by title
- * enqueued integer-like titles first — a Book called "1983" was drawn above a
- * newer Reading whatever the sort — and folded two Books that share a title into
- * one group. These tests pin the order, the separation, and the grouping.
+ * The log is one line per Reading, not one block per Book: a Book read twice has
+ * two lines here, because this surface is about what happened. In date order the
+ * lines are filed under the month they happened in; the other sorts are left
+ * unheaded so a month does not reappear as a heading each time it comes round.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HistoryPage from '../HistoryPage';
 import { getHistory } from '../../services/api';
@@ -37,123 +36,154 @@ const response = (records: Reading[]) => ({
     filters: { status: '', min_rating: 0, year: '', sort: 'date_desc' },
 });
 
-const renderPage = () =>
+const renderAt = (path = '/history') =>
     render(
-        <MemoryRouter initialEntries={['/history']}>
+        <MemoryRouter initialEntries={[path]}>
             <HistoryPage />
         </MemoryRouter>
     );
 
-/** The exhibits' headings, in the order the log draws them. */
-const groupTitles = (container: HTMLElement) =>
-    [...container.querySelectorAll('.history-group .exhibit-title')].map((heading) => heading.textContent);
+const rows = (container: HTMLElement) => [...container.querySelectorAll('.ledger-row')];
 
-/** The readings drawn under each group heading. */
-const recordCounts = (container: HTMLElement) =>
-    [...container.querySelectorAll('.history-group')].map(
-        (group) => group.querySelectorAll('.history-record').length
-    );
+const headings = (container: HTMLElement) =>
+    [...container.querySelectorAll('.ledger-heading')].map((heading) => heading.textContent);
 
 beforeEach(() => {
     vi.clearAllMocks();
 });
 
-describe('HistoryPage grouping', () => {
-    it('keeps the API order when a title looks like a number', async () => {
+describe('Readings ledger', () => {
+    it('draws one line per Reading, even when one Book has two', async () => {
         history.mockResolvedValue(
             response([
-                reading({ id: 1, book_id: 10, book_title: 'A Recent Book', start_date: '2026-10-01' }),
-                reading({ id: 2, book_id: 11, book_title: '1983', start_date: '2019-07-01' }),
+                reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-04-12' }),
+                reading({ id: 2, book_id: 10, book_title: 'Dune', end_date: '2024-01-10' }),
             ])
         );
 
-        const { container } = renderPage();
+        const { container } = renderAt();
 
-        await waitFor(() => expect(groupTitles(container)).toHaveLength(2));
-        expect(groupTitles(container)).toEqual(['A Recent Book', '1983']);
+        await waitFor(() => expect(rows(container)).toHaveLength(2));
+        expect(rows(container).map((row) => row.querySelector('.ledger-title')?.textContent)).toEqual([
+            'Dune',
+            'Dune',
+        ]);
     });
 
-    it('keeps two Books that share a title apart', async () => {
+    it('files each Reading under the month it happened in, keeping the API order', async () => {
         history.mockResolvedValue(
             response([
-                reading({ id: 1, book_id: 10, book_title: 'Collected Poems' }),
-                reading({ id: 2, book_id: 11, book_title: 'Collected Poems' }),
+                reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-04-12' }),
+                reading({ id: 2, book_id: 11, book_title: 'Piranesi', end_date: '2024-03-20' }),
             ])
         );
 
-        const { container } = renderPage();
+        const { container } = renderAt();
 
-        await waitFor(() => expect(groupTitles(container)).toHaveLength(2));
-        expect(groupTitles(container)).toEqual(['Collected Poems', 'Collected Poems']);
-        expect(recordCounts(container)).toEqual([1, 1]);
+        await waitFor(() => expect(headings(container)).toEqual(['April 2024', 'March 2024']));
+        expect(
+            rows(container).map((row) => row.querySelector('.ledger-title')?.textContent)
+        ).toEqual(['Dune', 'Piranesi']);
     });
 
-    it('mounts a Book as an exhibit with its stored details and formatted dates', async () => {
+    it('leaves the month headings off a sort that is not by date', async () => {
         history.mockResolvedValue(
             response([
-                reading({
-                    id: 1,
-                    book_id: 10,
-                    book_title: 'Piranesi: A Novel',
-                    book_title_main: 'Piranesi',
-                    book_subtitle: 'A Novel',
-                    book_author: 'Susanna Clarke',
-                    book_publication_year: 2020,
-                    latest_status: 'Completed',
-                    status: 'Completed',
-                    start_date: '2024-03-01',
-                    end_date: '2024-03-20',
-                }),
+                reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-04-12' }),
+                reading({ id: 2, book_id: 11, book_title: 'Piranesi', end_date: '2024-03-20' }),
             ])
         );
 
-        const { container } = renderPage();
+        const { container } = renderAt('/history?sort=title');
+
+        await waitFor(() => expect(rows(container)).toHaveLength(2));
+        expect(headings(container)).toEqual([]);
+    });
+
+    it('says a date as day, month, year', async () => {
+        history.mockResolvedValue(
+            response([
+                reading({ id: 1, book_id: 10, book_title: 'Dune', start_date: '2024-03-01', end_date: '2024-03-20' }),
+            ])
+        );
+
+        const { container } = renderAt();
+
+        await waitFor(() => expect(container.querySelector('.ledger-date')?.textContent).toBe('20 Mar 2024'));
+        expect(container.querySelector('.ledger-span')?.textContent).toContain('started 1 Mar 2024');
+    });
+
+    it('stars a finished Reading that was rated', async () => {
+        history.mockResolvedValue(
+            response([reading({ id: 1, book_id: 10, book_title: 'Dune', rating: 4, end_date: '2024-03-20' })])
+        );
+
+        const { container } = renderAt();
+
+        await waitFor(() => expect(container.querySelector('.reading-stars')).not.toBeNull());
+        const stars = container.querySelector('.reading-stars') as HTMLElement;
+        expect(stars.textContent).toBe('★★★★☆');
+        expect(stars.getAttribute('aria-label')).toBe('4 out of 5 stars');
+    });
+
+    it("badges an abandoned Reading and an open one in the app's words", async () => {
+        history.mockResolvedValue(
+            response([
+                reading({ id: 1, book_id: 10, book_title: 'Dune', status: 'Abandoned', end_date: '2024-02-16' }),
+                reading({ id: 2, book_id: 11, book_title: 'Piranesi', status: 'In Progress', end_date: undefined }),
+            ])
+        );
+
+        const { container } = renderAt();
 
         await waitFor(() =>
-            expect(screen.getByRole('heading', { name: 'Piranesi' })).toBeTruthy()
+            expect(
+                [...container.querySelectorAll('.ledger-verdict .status-badge')].map(
+                    (badge) => badge.textContent
+                )
+            ).toEqual(['Abandoned', 'In Progress'])
         );
-        expect(screen.getByText('A Novel')).toBeTruthy();
-        expect(screen.getByText('Susanna Clarke')).toBeTruthy();
-        expect(container.querySelector('.history-book .exhibit-accession')?.textContent).toBe('2020');
-        // The Reading row states the status; the exhibit above it does not repeat it.
-        expect(container.querySelector('.history-book .exhibit-meta')).toBeNull();
-        expect(container.querySelector('.history-record .status-badge')?.textContent).toBe('Completed');
-
-        const dates = container.querySelector('.history-record .dates')?.textContent ?? '';
-        expect(dates).toContain('Mar');
-        expect(dates).not.toContain('2024-03-01');
     });
 
-    it("states each Reading's status only on its own row", async () => {
+    it('says how long a Reading took, and that an open one is still running', async () => {
         history.mockResolvedValue(
             response([
-                reading({ id: 1, book_id: 10, book_title: 'Dune', status: 'In Progress', latest_status: 'In Progress' }),
-                reading({ id: 2, book_id: 10, book_title: 'Dune', status: 'Completed', latest_status: 'In Progress' }),
+                reading({ id: 1, book_id: 10, book_title: 'Dune', start_date: '2024-03-01', end_date: '2024-03-20' }),
+                reading({ id: 2, book_id: 11, book_title: 'Piranesi', status: 'In Progress', start_date: '2024-03-01' }),
             ])
         );
 
-        const { container } = renderPage();
+        const { container } = renderAt();
 
-        await waitFor(() => expect(groupTitles(container)).toHaveLength(1));
-        expect(container.querySelector('.history-book .exhibit-meta')).toBeNull();
-        const rowStatuses = [...container.querySelectorAll('.history-record .status-badge')].map(
+        await waitFor(() => expect(container.querySelectorAll('.duration-badge')).toHaveLength(2));
+        const durations = [...container.querySelectorAll('.duration-badge')].map(
             (badge) => badge.textContent
         );
-        expect(rowStatuses).toEqual(['In Progress', 'Completed']);
+        expect(durations[0]).toBe('20 days');
+        expect(durations[1]).toContain(' so far');
     });
 
-    it("gathers one Book's Readings under a single heading", async () => {
+    it('carries no cover and no category on a line', async () => {
         history.mockResolvedValue(
-            response([
-                reading({ id: 1, book_id: 10, book_title: 'Dune', status: 'Completed' }),
-                reading({ id: 2, book_id: 10, book_title: 'Dune', status: 'In Progress' }),
-            ])
+            response([reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-03-20' })])
         );
 
-        const { container } = renderPage();
+        const { container } = renderAt();
 
-        await waitFor(() => expect(groupTitles(container)).toHaveLength(1));
-        expect(groupTitles(container)).toEqual(['Dune']);
-        expect(recordCounts(container)).toEqual([2]);
+        await waitFor(() => expect(rows(container)).toHaveLength(1));
+        expect(container.querySelector('.exhibit')).toBeNull();
+        expect(container.querySelector('.category-badge')).toBeNull();
+    });
+
+    it('links the line to its Book', async () => {
+        history.mockResolvedValue(
+            response([reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-03-20' })])
+        );
+
+        const { container } = renderAt();
+
+        await waitFor(() =>
+            expect(container.querySelector('.ledger-title')?.getAttribute('href')).toBe('/books/10')
+        );
     });
 });

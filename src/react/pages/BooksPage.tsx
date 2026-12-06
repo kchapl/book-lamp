@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getBooks, searchBooks } from '../services/api';
-import BookExhibit from '../components/BookExhibit';
+import BookCard from '../components/BookCard';
 import Icon from '../components/Icon';
 import { Button, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
 import { useUrlFilters } from '../hooks/useUrlFilters';
-import { PrototypeBooks, PrototypeSwitcher, useBookVariant, usePrototypeHistory } from './prototype';
-import type { Book, BooksFilters } from '../types';
+import type { BooksFilters } from '../types';
 
 /**
  * The filters this page keeps in the URL. `q` is deliberately not one of them:
@@ -50,12 +49,6 @@ const BooksPage: React.FC = () => {
 
     const books = data?.books ?? [];
     const categories = data?.categories ?? [];
-
-    // PROTOTYPE — `?variant=` swaps the grid for an experimental book-centric
-    // layout. Without it the real page renders, untouched. The Reading Log is
-    // fetched only to give a card its book's current outcome (see ./prototype).
-    const variant = useBookVariant();
-    const prototypeHistory = usePrototypeHistory(variant !== null);
 
     /** Apply a filter, leaving search mode: the search box is not a filter. */
     const applyFilter = (update: Record<string, string>) => setUrlFilters({ ...update, q: '' });
@@ -195,19 +188,15 @@ const BooksPage: React.FC = () => {
                             : 'Books you start reading will appear here.'}
                     </p>
                 </div>
-            ) : variant ? (
-                <PrototypeBooks variant={variant} books={books} history={prototypeHistory} />
             ) : (
-                <div className="exhibit-grid">
+                <div className="book-card-grid">
                     {books.map((book) => (
-                        <BookExhibit key={book.id} book={book} titleAs="h2" />
+                        <BookCard key={book.id} book={book} />
                     ))}
                 </div>
             )}
 
             {error && <p className="error-message">{error}</p>}
-
-            {variant && <PrototypeSwitcher axis="books" current={variant} />}
         </div>
     );
 };

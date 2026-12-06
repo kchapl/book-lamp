@@ -437,20 +437,114 @@
 
 .history-controls select { width: auto; min-width: 170px; }
 
-.history-list {
+/*
+ * The ledger: one line per Reading, filed under its month. The dates lead, the
+ * Book and its author follow, and the verdict column ends the line.
+ */
+.ledger {
     display: flex;
     flex-direction: column;
     gap: var(--bl-space-6);
 }
 
-.history-group { position: relative; }
-
-.history-book {
-    max-width: 260px;
-    margin-bottom: var(--bl-space-3);
+.ledger-month {
+    display: flex;
+    flex-direction: column;
 }
 
-.history-group .records-list { margin-top: 0; }
+.ledger-heading {
+    margin: 0 0 var(--bl-space-2);
+    padding-bottom: var(--bl-space-2);
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-label-medium-size);
+    font-weight: 600;
+    letter-spacing: var(--bl-tracking-placard);
+    text-transform: uppercase;
+}
+
+.ledger-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.ledger-row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    gap: var(--bl-space-4);
+    align-items: start;
+    padding: var(--bl-space-3) 0;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.ledger-row:last-child {
+    border-bottom: 0;
+}
+
+.ledger-date {
+    padding-top: 2px;
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-body-small-size);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.ledger-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bl-space-1);
+    min-width: 0;
+}
+
+.ledger-title {
+    color: var(--md-sys-color-on-surface);
+    font-family: var(--bl-font-display);
+    font-size: var(--md-sys-typescale-title-small-size);
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.ledger-title:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.ledger-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bl-space-2);
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.ledger-span {
+    font-variant-numeric: tabular-nums;
+}
+
+.ledger-verdict {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--bl-space-1);
+}
+
+@media (max-width: 860px) {
+    .ledger-row {
+        grid-template-columns: 1fr auto;
+        gap: var(--bl-space-2) var(--bl-space-3);
+    }
+
+    .ledger-date {
+        grid-column: 1 / -1;
+    }
+}
 
 /* =============================================================================
    AUTHOR / PUBLISHER
