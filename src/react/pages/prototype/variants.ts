@@ -9,12 +9,17 @@
  *   readings  `?readings=`  A ledger · B big duration · D register · E date-led ·
  *                           F label card
  *
- * Ruled out by the verdict, and left in the branch history rather than here: the
- * index table and the dated chronicle.
+ * Ruled out by the verdict: on the readings axis the index table and the dated
+ * chronicle were deleted earlier; the remaining five stay only so both axes can
+ * still be compared.
  *
- * THE VERDICT SO FAR (2026-12-06, second round): on the readings axis the reader
- * prefers A — the ledger, one line per Reading with no covers — over the cards.
- * The books axis is still open; its A (exhibit grid) is the one under review.
+ * THE VERDICT (2026-12-06): both axes are settled. On the readings axis the reader
+ * prefers A — the ledger, one line per Reading with no covers — over the cards. On
+ * the books axis the reader prefers C — the corner strip, where the verdict sits on
+ * the cover itself — over the exhibit grid (A) and the status lanes (B).
+ *
+ * So the shape to build is: books as a shelf of covers carrying their own outcome,
+ * readings as a plain dated ledger.
  *
  * Issue #433's parts are pinned across every entry so the counts are comparable:
  * stars or a status badge in the same slot, day-month-year dates and a duration
