@@ -138,7 +138,6 @@ export const RiverReadings: React.FC<ReadingSurfaceProps> = ({ history }) => {
                                                     {reading.book_author || 'Unknown author'}
                                                 </span>
                                             </span>
-                                            <Outcome status={reading.status} rating={reading.rating} showWord />
                                         </header>
 
                                         <p className="pt-b-figures">
@@ -151,6 +150,9 @@ export const RiverReadings: React.FC<ReadingSurfaceProps> = ({ history }) => {
                                                 {dayMonthYear(reading.start_date)} —{' '}
                                                 {reading.end_date ? dayMonthYear(reading.end_date) : 'now'}
                                             </span>
+                                            {/* The verdict sits with the dates, not beside the
+                                                title: a long one squeezed the title to three lines. */}
+                                            <Outcome status={reading.status} rating={reading.rating} showWord />
                                         </footer>
 
                                         {reading.notes && <p className="pt-b-card-notes">{reading.notes}</p>}
