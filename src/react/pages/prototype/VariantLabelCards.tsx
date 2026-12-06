@@ -4,14 +4,13 @@
  * A card per Reading shaped like the wall label it imitates: the cover band on
  * the left, then a label whose first line is the title, whose second is the
  * author, and whose facts are set small-caps underneath — what happened, how long
- * it took, what it was. Stars sit on the label's own top-right corner.
+ * it took. Stars sit on the label's own top-right corner.
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CategoryBadge, Cover, Lead, Outcome } from './atoms';
+import { Cover, Lead, Outcome } from './atoms';
 import {
     anchorDate,
-    categoriesByBook,
     dayMonthYear,
     durationDays,
     durationLabel,
@@ -21,8 +20,7 @@ import {
 } from './labels';
 import type { ReadingSurfaceProps } from './types';
 
-export const LabelCardReadings: React.FC<ReadingSurfaceProps> = ({ history, books }) => {
-    const categories = categoriesByBook(books);
+export const LabelCardReadings: React.FC<ReadingSurfaceProps> = ({ history }) => {
     const years = groupedBy(history, (reading) => yearOf(anchorDate(reading)));
 
     return (
@@ -84,7 +82,6 @@ export const LabelCardReadings: React.FC<ReadingSurfaceProps> = ({ history, book
                                             </span>
                                         </p>
 
-                                        <CategoryBadge category={categories.get(reading.book_id)} />
                                     </div>
                                 </article>
                             );

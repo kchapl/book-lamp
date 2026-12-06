@@ -8,8 +8,8 @@
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import type { Book, Reading } from '../../types';
-import { CategoryBadge, Cover, Lead, Outcome } from './atoms';
+import { Cover, Lead, Outcome } from './atoms';
+import type { BookSurfaceProps, ReadingSurfaceProps } from './types';
 import {
     anchorDate,
     categoryOf,
@@ -28,11 +28,6 @@ const LANES: { status: string; label: string }[] = [
     { status: 'Completed', label: 'Finished' },
     { status: 'Abandoned', label: 'Stopped' },
 ];
-
-interface BookSurfaceProps {
-    books: Book[];
-    history: Reading[];
-}
 
 export const LanesBooks: React.FC<BookSurfaceProps> = ({ books, history }) => {
     const current = currentReadings(history);
@@ -83,18 +78,7 @@ export const LanesBooks: React.FC<BookSurfaceProps> = ({ books, history }) => {
     );
 };
 
-interface ReadingSurfaceProps {
-    history: Reading[];
-    books: Book[];
-}
-
-export const RiverReadings: React.FC<ReadingSurfaceProps> = ({ history, books }) => {
-    const categories = new Map<number, string>();
-    for (const book of books) {
-        const category = book.bisac_category_label || book.bisac_category?.split('/')[0]?.trim();
-        if (category) categories.set(book.id, category);
-    }
-
+export const RiverReadings: React.FC<ReadingSurfaceProps> = ({ history }) => {
     const years = groupedBy(history, (reading) => yearOf(anchorDate(reading)));
 
     return (
@@ -167,7 +151,6 @@ export const RiverReadings: React.FC<ReadingSurfaceProps> = ({ history, books })
                                                 {dayMonthYear(reading.start_date)} —{' '}
                                                 {reading.end_date ? dayMonthYear(reading.end_date) : 'now'}
                                             </span>
-                                            <CategoryBadge category={categories.get(reading.book_id)} />
                                         </footer>
 
                                         {reading.notes && <p className="pt-b-card-notes">{reading.notes}</p>}

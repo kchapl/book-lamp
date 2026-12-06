@@ -1,20 +1,26 @@
 /**
  * PROTOTYPE — throwaway. Delete this directory once a variant has been chosen.
  *
- * The model is settled (2026-12-06): one card per Book, one card per Reading, and
- * the reading surface is called Readings. What is still open is what a card
- * carries, so the prototype now runs two independent axes:
+ * The model is settled (2026-12-06): one card per Book, one entry per Reading, and
+ * the reading surface is called Readings. What is still open is what an entry
+ * carries, so the prototype runs two independent axes:
  *
  *   books     `?variant=`   A exhibit grid · B status lanes · C corner strip
- *   readings  `?readings=`  B big duration · D register · E date-led · F label card
+ *   readings  `?readings=`  A ledger · B big duration · D register · E date-led ·
+ *                           F label card
  *
  * Ruled out by the verdict, and left in the branch history rather than here: the
- * index table and the dated chronicle (rows and lines, not cards) and the ledger
- * (one line per Reading).
+ * index table and the dated chronicle.
  *
- * Issue #433's parts are pinned across every card, so the counts are comparable:
+ * THE VERDICT SO FAR (2026-12-06, second round): on the readings axis the reader
+ * prefers A — the ledger, one line per Reading with no covers — over the cards.
+ * The books axis is still open; its A (exhibit grid) is the one under review.
+ *
+ * Issue #433's parts are pinned across every entry so the counts are comparable:
  * stars or a stopped badge in the same slot, Finished/Stopped wording rather than
- * Completed/Abandoned, day-month-year dates, a duration badge, a category badge.
+ * Completed/Abandoned, day-month-year dates and a duration badge. Its category
+ * badge lives on the book cards only: the reader judged a Book's category noise
+ * beside a Reading, so no reading entry carries one.
  */
 
 export const BOOK_VARIANTS = [
@@ -24,6 +30,7 @@ export const BOOK_VARIANTS = [
 ] as const;
 
 export const READING_VARIANTS = [
+    { key: 'A', label: 'Ledger' },
     { key: 'B', label: 'Big duration' },
     { key: 'D', label: 'Register' },
     { key: 'E', label: 'Date-led' },

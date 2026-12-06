@@ -7,7 +7,7 @@ import { useResource } from '../hooks/useResource';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import { formatDate } from '../utils/format';
 import { RATED_STATUS, statusClass } from '../utils/status';
-import { PrototypeReadings, PrototypeSwitcher, usePrototypeBooks, useReadingVariant } from './prototype';
+import { PrototypeReadings, PrototypeSwitcher, useReadingVariant } from './prototype';
 import type { Book, HistoryFilters, Reading } from '../types';
 
 /** The reading log's filters, as they appear in the URL. */
@@ -45,12 +45,9 @@ const HistoryPage: React.FC = () => {
     const statuses = data?.statuses ?? [];
     const hasActiveFilters = values.status || values.min_rating || values.year;
 
-    // PROTOTYPE — `?variant=` swaps the grouped-by-book log for an experimental
-    // reading-centric layout. Without it the real page renders, untouched. The
-    // collection is fetched only for the categories a Reading does not carry
-    // (see ./prototype).
+    // PROTOTYPE — `?readings=` swaps the grouped-by-book log for an experimental
+    // reading-centric layout. Without it the real page renders, untouched.
     const variant = useReadingVariant();
-    const prototypeBooks = usePrototypeBooks(variant !== null);
 
     // Group by the Book itself, not by its title. A plain object keyed by title
     // enumerates integer-like keys first — which hoists a Book called "1983" to
@@ -142,7 +139,7 @@ const HistoryPage: React.FC = () => {
                     <Button variant="filled" to="/books">Browse Books</Button>
                 </div>
             ) : variant ? (
-                <PrototypeReadings variant={variant} history={history} books={prototypeBooks} />
+                <PrototypeReadings variant={variant} history={history} />
             ) : (
                 <div className="history-list">
                     {[...groupedHistory.values()].map((group) => (

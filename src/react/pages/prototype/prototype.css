@@ -427,6 +427,102 @@
     gap: var(--bl-space-2);
 }
 
+/* ------------------------------------------------- readings A · Ledger */
+
+.pt-l-ledger {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bl-space-6);
+}
+
+.pt-l-month {
+    display: flex;
+    flex-direction: column;
+}
+
+.pt-l-heading {
+    margin: 0 0 var(--bl-space-2);
+    padding-bottom: var(--bl-space-2);
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-label-medium-size);
+    font-weight: 600;
+    letter-spacing: var(--bl-tracking-placard, 0.08em);
+    text-transform: uppercase;
+}
+
+.pt-l-rows {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pt-l-row {
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) auto;
+    gap: var(--bl-space-4);
+    align-items: start;
+    padding: var(--bl-space-3) 0;
+    border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.pt-l-row:last-child {
+    border-bottom: 0;
+}
+
+.pt-l-date {
+    padding-top: 2px;
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-body-small-size);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.pt-l-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bl-space-1);
+    min-width: 0;
+}
+
+.pt-l-title {
+    color: var(--md-sys-color-on-surface);
+    font-family: var(--bl-font-display);
+    font-size: var(--md-sys-typescale-title-small-size);
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+}
+
+.pt-l-title:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+}
+
+.pt-l-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bl-space-2);
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-body-small-size);
+}
+
+.pt-l-span {
+    font-variant-numeric: tabular-nums;
+}
+
+.pt-l-verdict {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--bl-space-1);
+}
+
 /* ------------------------------------- readings B · Big duration (river) */
 
 .pt-b-year {
@@ -592,7 +688,7 @@
 
 .pt-d-card {
     display: grid;
-    grid-template-columns: 7rem minmax(0, 1fr) 7.5rem 5.5rem auto;
+    grid-template-columns: 7rem minmax(0, 1fr) 7.5rem 5.5rem;
     align-items: center;
     gap: var(--bl-space-4);
     padding: var(--bl-space-2) var(--bl-space-4);
@@ -842,6 +938,15 @@
 /* --------------------------------------------------------- responsive */
 
 @media (max-width: 860px) {
+    .pt-l-row {
+        grid-template-columns: 1fr auto;
+        gap: var(--bl-space-2) var(--bl-space-3);
+    }
+
+    .pt-l-date {
+        grid-column: 1 / -1;
+    }
+
     .pt-d-card {
         display: flex;
         flex-wrap: wrap;

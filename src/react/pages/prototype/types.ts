@@ -7,8 +7,12 @@ export interface BookSurfaceProps {
     history: Reading[];
 }
 
-/** The readings surface: the page's Readings, plus the collection for categories. */
+/**
+ * The readings surface: the page's Readings.
+ *
+ * The collection used to be passed as well, for a category badge. The reader
+ * judged the category noise beside a Reading, so it is gone and the join with it.
+ */
 export interface ReadingSurfaceProps {
     history: Reading[];
-    books: Book[];
 }

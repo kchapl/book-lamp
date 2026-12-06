@@ -8,10 +8,9 @@
  */
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { CategoryBadge, Lead, Outcome } from './atoms';
+import { Lead, Outcome } from './atoms';
 import {
     anchorDate,
-    categoriesByBook,
     dayMonthYear,
     durationDays,
     durationLabel,
@@ -20,8 +19,7 @@ import {
 } from './labels';
 import type { ReadingSurfaceProps } from './types';
 
-export const DateCardReadings: React.FC<ReadingSurfaceProps> = ({ history, books }) => {
-    const categories = categoriesByBook(books);
+export const DateCardReadings: React.FC<ReadingSurfaceProps> = ({ history }) => {
     const years = groupedBy(history, (reading) => yearOf(anchorDate(reading)));
 
     return (
@@ -63,7 +61,6 @@ export const DateCardReadings: React.FC<ReadingSurfaceProps> = ({ history, books
                                             started {dayMonthYear(reading.start_date)}
                                             {days !== null && ` · ${durationLabel(days)}`}
                                         </span>
-                                        <CategoryBadge category={categories.get(reading.book_id)} />
                                     </footer>
                                 </article>
                             );
