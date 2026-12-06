@@ -22,8 +22,8 @@ export const Cover: React.FC<{ book: Partial<Book>; size?: 'sm' | 'md' | 'lg' }>
 
 /**
  * The one slot that says how a Reading turned out: stars for a finished book
- * that was rated, the abandoned badge for a stopped one, and a quiet "reading"
- * marker while it is open. Same place, same height, in every view.
+ * that was rated, the abandoned badge for a stopped one, and the status badge
+ * while it is open. Same place, same height, in every view.
  */
 export const Outcome: React.FC<{ status?: string; rating?: number; showWord?: boolean }> = ({
     status,
@@ -52,7 +52,9 @@ export const Outcome: React.FC<{ status?: string; rating?: number; showWord?: bo
         return <span className="pt-outcome pt-outcome-plain">{showWord ? 'Finished' : '—'}</span>;
     }
 
-    return <span className="status-badge status-in-progress pt-outcome">Reading</span>;
+    // The open Reading says what the rest of the app calls it: a status, not a
+    // word borrowed from the noun. "Reading" could be the Book or the verb.
+    return <span className="status-badge status-in-progress pt-outcome">In Progress</span>;
 };
 
 /** Issue #433's "time between start and either stopped or finished". */

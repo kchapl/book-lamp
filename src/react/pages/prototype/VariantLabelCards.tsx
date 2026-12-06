@@ -63,7 +63,7 @@ export const LabelCardReadings: React.FC<ReadingSurfaceProps> = ({ history }) =>
                                         </span>
 
                                         <p className="pt-f-facts">
-                                            {/* The chip already says Reading while one is open. */}
+                                            {/* The chip already says In Progress while one is open. */}
                                             {!open && (
                                                 <span className="pt-f-fact">
                                                     <span className="pt-f-key">{outcomeWord(reading.status)}</span>{' '}
