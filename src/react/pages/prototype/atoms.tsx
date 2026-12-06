@@ -49,7 +49,14 @@ export const Outcome: React.FC<{ status?: string; rating?: number; showWord?: bo
                 </span>
             );
         }
-        return <span className="pt-outcome pt-outcome-plain">{showWord ? 'Finished' : '—'}</span>;
+        // A finished Reading does not always carry a score. Saying so is the
+        // difference between "this slot has no stars" and "something went wrong".
+        return (
+            <span className="pt-outcome pt-outcome-plain">
+                {showWord && <>Finished<span className="pt-outcome-sep">·</span></>}
+                <span className="pt-unrated">unrated</span>
+            </span>
+        );
     }
 
     return <span className="status-badge status-in-progress pt-outcome">Reading</span>;
