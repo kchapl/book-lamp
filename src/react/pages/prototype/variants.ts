@@ -17,9 +17,9 @@
  * The books axis is still open; its A (exhibit grid) is the one under review.
  *
  * Issue #433's parts are pinned across every entry so the counts are comparable:
- * stars or a stopped badge in the same slot, Finished/Stopped for a Reading that
- * ended, the app's own In Progress for one that has not, day-month-year dates and
- * a duration badge. Its category
+ * stars or a status badge in the same slot, day-month-year dates and a duration
+ * badge. The badge keeps the app's words (In Progress, Abandoned) because it is
+ * the status; the prose a card writes may be plainer (Finished, Stopped, Reading). Its category
  * badge lives on the book cards only: the reader judged a Book's category noise
  * beside a Reading, so no reading entry carries one.
  */

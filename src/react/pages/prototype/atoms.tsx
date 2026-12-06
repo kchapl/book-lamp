@@ -31,11 +31,9 @@ export const Outcome: React.FC<{ status?: string; rating?: number; showWord?: bo
     showWord = false,
 }) => {
     if (status === 'Abandoned') {
-        return (
-            <span className="status-badge status-abandoned pt-outcome">
-                {showWord ? 'Stopped' : 'Abandoned'}
-            </span>
-        );
+        // The badge speaks the app's status, like the open one does. "Stopped"
+        // stays in the prose a book card writes: "Stopped 16 Jan 2024".
+        return <span className="status-badge status-abandoned pt-outcome">Abandoned</span>;
     }
 
     if (status === 'Completed') {
