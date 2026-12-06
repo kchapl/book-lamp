@@ -10,7 +10,18 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Book, Reading } from '../../types';
 import { CategoryBadge, Cover, Lead, Outcome } from './atoms';
-import { anchorDate, categoryOf, currentReadings, dayMonthYear, durationDays, durationLabel, groupedBy, yearOf } from './labels';
+import {
+    anchorDate,
+    categoryOf,
+    currentReadings,
+    dayMonthYear,
+    durationDays,
+    durationLabel,
+    groupedBy,
+    readingCounts,
+    readingsLabel,
+    yearOf,
+} from './labels';
 
 const LANES: { status: string; label: string }[] = [
     { status: 'In Progress', label: 'Reading now' },
@@ -25,6 +36,7 @@ interface BookSurfaceProps {
 
 export const LanesBooks: React.FC<BookSurfaceProps> = ({ books, history }) => {
     const current = currentReadings(history);
+    const counts = readingCounts(history);
 
     return (
         <section className="pt-b-books">
@@ -46,17 +58,20 @@ export const LanesBooks: React.FC<BookSurfaceProps> = ({ books, history }) => {
                                 const reading = current.get(book.id);
                                 const open = lane.status === 'In Progress';
                                 const days = durationDays(reading?.start_date, reading?.end_date);
+                                const repeats = readingsLabel(counts.get(book.id) ?? 0);
 
                                 return (
                                     <Link key={book.id} to={`/books/${book.id}`} className="pt-b-book">
                                         <Cover book={book} size="md" />
+                                        {/* The book, then where you stand with it. */}
                                         <span className="pt-b-book-title">{book.title}</span>
+                                        <span className="pt-b-book-category">{categoryOf(book)}</span>
                                         <span className="pt-b-book-meta">
                                             {open
                                                 ? `day ${days ?? 1}`
                                                 : `${reading?.status === 'Abandoned' ? 'Stopped' : 'Finished'} ${dayMonthYear(reading?.end_date)}`}
                                         </span>
-                                        <span className="pt-b-book-category">{categoryOf(book)}</span>
+                                        {repeats && <span className="pt-b-book-repeats">{repeats}</span>}
                                     </Link>
                                 );
                             })}

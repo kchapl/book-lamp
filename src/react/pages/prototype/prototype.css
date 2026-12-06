@@ -179,13 +179,39 @@
 
 /* ------------------------------------------- books A · Exhibit grid */
 
-.pt-a-accession {
+/* The card's two zones: the book above the rule, the reader's standing below. */
+.pt-a-book-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bl-space-2);
+    margin-top: var(--bl-space-2);
+}
+
+.pt-a-reading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bl-space-2);
+    margin-top: auto;
+    padding-top: var(--bl-space-3);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.pt-a-reading-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--bl-space-2);
+}
+
+.pt-a-outcome {
     margin: 0;
     color: var(--md-sys-color-on-surface-variant);
     font-family: var(--bl-font-ui);
     font-size: var(--md-sys-typescale-body-small-size);
     font-variant-numeric: tabular-nums;
 }
+
 
 /* -------------------------------------------- books B · Status lanes */
 
@@ -274,6 +300,14 @@
     opacity: 0.85;
 }
 
+/* A Book read more than once says so under its current outcome. */
+.pt-b-book-repeats {
+    color: var(--md-sys-color-on-surface-variant);
+    font-family: var(--bl-font-ui);
+    font-size: var(--md-sys-typescale-label-small-size);
+    font-variant-numeric: tabular-nums;
+}
+
 /* ------------------------------------------- books C · Corner strip */
 
 .pt-x-grid {
@@ -355,21 +389,42 @@
     font-weight: 500;
 }
 
+/* The same two zones as the other book cards. */
+.pt-x-placard {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: var(--bl-space-1);
+}
+
+.pt-x-book-meta {
+    display: flex;
+    margin-top: var(--bl-space-2);
+}
+
+.pt-x-reading {
+    display: flex;
+    flex-direction: column;
+    gap: var(--bl-space-2);
+    margin-top: auto;
+    padding-top: var(--bl-space-3);
+    border-top: 1px solid var(--md-sys-color-outline-variant);
+}
+
 .pt-x-facts {
-    margin: var(--bl-space-2) 0 0;
+    margin: 0;
     color: var(--md-sys-color-on-surface-variant);
     font-family: var(--bl-font-ui);
     font-size: var(--md-sys-typescale-body-small-size);
     font-variant-numeric: tabular-nums;
 }
 
+
 .pt-x-meta {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--bl-space-2);
-    margin-top: auto;
-    padding-top: var(--bl-space-3);
 }
 
 /* ------------------------------------- readings B · Big duration (river) */

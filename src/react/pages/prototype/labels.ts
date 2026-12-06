@@ -96,6 +96,25 @@ export function currentReadings(history: Reading[]): Map<number, Reading> {
     return current;
 }
 
+/**
+ * How many Readings each Book has gathered.
+ *
+ * A Book can be planned, started, abandoned and started again (see CONTEXT.md),
+ * so a book card has to be able to say it holds more than one attempt.
+ */
+export function readingCounts(history: Reading[]): Map<number, number> {
+    const counts = new Map<number, number>();
+    for (const reading of history) {
+        counts.set(reading.book_id, (counts.get(reading.book_id) ?? 0) + 1);
+    }
+    return counts;
+}
+
+/** "2 readings", or null for the usual single attempt. */
+export function readingsLabel(count: number): string | null {
+    return count > 1 ? `${count} readings` : null;
+}
+
 /** Every Book's category, by id, for a page that only fetched Readings. */
 export function categoriesByBook(books: Book[]): Map<number, string> {
     const categories = new Map<number, string>();
