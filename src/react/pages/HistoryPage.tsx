@@ -83,7 +83,7 @@ const HistoryPage: React.FC = () => {
 
     return (
         <div className="history-page">
-            <h1>Reading History</h1>
+            <h1>Readings</h1>
 
             <div className="history-controls">
                 <div className="filter-controls">
@@ -137,8 +137,8 @@ const HistoryPage: React.FC = () => {
                 <div className="loading">Loading…</div>
             ) : history.length === 0 ? (
                 <div className="empty-state">
-                    <h2>No reading history</h2>
-                    <p>Start reading to build your history.</p>
+                    <h2>No readings yet</h2>
+                    <p>Every reading you start, finish or stop is listed here.</p>
                     <Button variant="filled" to="/books">Browse Books</Button>
                 </div>
             ) : variant ? (
