@@ -14,6 +14,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import type { Book } from '../types';
 import { outcomeSentence, readingCountLabel } from '../utils/readings';
+import { IN_PROGRESS_STATUS } from '../utils/status';
 import { DurationBadge, Outcome } from './ReadingOutcome';
 
 /**
@@ -32,7 +33,7 @@ function categoryOf(book: Book): string | undefined {
 const BookCard: React.FC<{ book: Book }> = ({ book }) => {
     const reading = book.current_reading;
     const outcome = reading?.status ?? book.latest_status;
-    const open = outcome === 'In Progress';
+    const open = outcome === IN_PROGRESS_STATUS;
     const category = categoryOf(book);
     const repeats = readingCountLabel(book.reading_count ?? 0);
     const cover = book.cover_url || book.thumbnail_url;

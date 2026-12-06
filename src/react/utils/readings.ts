@@ -12,9 +12,7 @@
  * telling themselves what happened rather than naming a status.
  */
 import type { Reading } from '../types';
-
-/** The status a Reading carries while it is under way. */
-const OPEN_STATUS = 'In Progress';
+import { IN_PROGRESS_STATUS } from './status';
 
 /**
  * A date as day, month, year — "20 Mar 2024".
@@ -81,7 +79,9 @@ export function outcomeWord(status?: string): 'Finished' | 'Stopped' | 'Reading'
 export function outcomeSentence(reading?: Partial<Reading> | null): string | null {
     if (!reading || !reading.status) return null;
     const word = outcomeWord(reading.status);
-    if (reading.status === OPEN_STATUS) return `${word} since ${dayMonthYear(reading.start_date)}`;
+    if (reading.status === IN_PROGRESS_STATUS) {
+        return `${word} since ${dayMonthYear(reading.start_date)}`;
+    }
     return `${word} ${dayMonthYear(reading.end_date)}`;
 }
 

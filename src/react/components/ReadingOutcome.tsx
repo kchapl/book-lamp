@@ -6,11 +6,8 @@
  * draw that slot from this module rather than each spelling the rules out again.
  */
 import React from 'react';
-import { statusClass } from '../utils/status';
+import { IN_PROGRESS_STATUS, statusClass } from '../utils/status';
 import { durationDays, durationLabel } from '../utils/readings';
-
-/** The status a Reading carries while it is under way. */
-const OPEN_STATUS = 'In Progress';
 
 /**
  * How a Reading turned out: stars for a finished Book that was rated, the
@@ -42,7 +39,7 @@ export const Outcome: React.FC<{ status?: string; rating?: number }> = ({ status
         );
     }
 
-    if (status === OPEN_STATUS) {
+    if (status === IN_PROGRESS_STATUS) {
         return (
             <span className={`status-badge ${statusClass(status)} reading-outcome`}>
                 In Progress
