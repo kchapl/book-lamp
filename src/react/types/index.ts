@@ -34,6 +34,15 @@ export interface Book {
     /** The URL segment of the publisher's page, normalised by the API. */
     publisher_slug?: string;
     latest_status?: string;
+    /**
+     * The Reading that currently represents the Book (see CONTEXT.md), with the
+     * fields a card reads. The list endpoint sends it so a card can name the
+     * outcome without fetching the whole Reading Log; a Book with no Reading
+     * carries null.
+     */
+    current_reading?: CurrentReading | null;
+    /** How many Readings the Book has gathered. */
+    reading_count?: number;
     is_owned?: boolean;
     in_reading_list?: boolean;
     readings?: Reading[];
@@ -80,6 +89,12 @@ export interface Reading {
     notes?: string;
     created_at?: string;
 }
+
+/** The fields of a Book's Current Reading that a card draws. */
+export type CurrentReading = Pick<
+    Reading,
+    'id' | 'status' | 'rating' | 'start_date' | 'end_date'
+>;
 
 export interface ReadingListItem {
     id: number;

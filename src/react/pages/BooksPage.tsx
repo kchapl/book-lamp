@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getBooks, searchBooks } from '../services/api';
-import BookExhibit from '../components/BookExhibit';
+import BookCard from '../components/BookCard';
 import Icon from '../components/Icon';
 import { Button, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
 import { useUrlFilters } from '../hooks/useUrlFilters';
-import type { Book, BooksFilters } from '../types';
+import type { BooksFilters } from '../types';
 
 /**
  * The filters this page keeps in the URL. `q` is deliberately not one of them:
@@ -189,9 +189,9 @@ const BooksPage: React.FC = () => {
                     </p>
                 </div>
             ) : (
-                <div className="exhibit-grid">
+                <div className="book-card-grid">
                     {books.map((book) => (
-                        <BookExhibit key={book.id} book={book} titleAs="h2" />
+                        <BookCard key={book.id} book={book} />
                     ))}
                 </div>
             )}

@@ -35,7 +35,7 @@ from book_lamp.utils.books import (
     normalize_isbn,
 )
 from book_lamp.utils.publishers import publisher_slug
-from book_lamp.utils.reading_status import latest_reading_by_book, with_reading_status
+from book_lamp.utils.reading_status import latest_reading_by_book, with_current_reading, with_reading_status
 
 logger = logging.getLogger("book_lamp")
 books_bp = Blueprint("books", __name__)
@@ -410,6 +410,11 @@ def api_list_books():
         all_categories.update(category_labels_for_book(b))
     sorted_categories = sorted(list(all_categories))
 
+    # Each card says where the reader stands with its Book, so the list carries
+    # the Current Reading's own fields rather than making every client fetch the
+    # Reading Log and pick the same record again.
+    books = with_current_reading(books, all_records)
+
     return jsonify(
         {
             "books": books,
@@ -685,7 +690,8 @@ def api_search_books():
         return jsonify({"books": [], "search_query": ""})
 
     try:
-        books = with_reading_status(storage.search(query), storage.get_readings())
+        all_records = storage.get_readings()
+        books = with_current_reading(with_reading_status(storage.search(query), all_records), all_records)
         return jsonify({"books": books, "search_query": query})
     except Exception as exc:
         current_app.logger.error(f"api_search_books: search failed: {exc}")

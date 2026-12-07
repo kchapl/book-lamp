@@ -16,7 +16,7 @@ test('collection', async ({ page }) => {
     await page.goto('/books');
     // My Books carries the Books with a Reading Status; the two unread Books
     // in the seed belong to the Reading List instead.
-    await expect(page.locator('.exhibit')).toHaveCount(3);
+    await expect(page.locator('.book-card')).toHaveCount(3);
     await expectScreenshot(page, 'books.png');
 });
 

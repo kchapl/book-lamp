@@ -14,6 +14,7 @@ from book_lamp.services.stats_calculator import calculate_collection_stats
 from book_lamp.utils.reading_status import (
     READING_STATUSES,
     latest_reading_by_book,
+    with_current_reading,
     with_reading_status,
 )
 from book_lamp.utils.sorting import sort_by_reading_date
@@ -162,6 +163,41 @@ def test_with_reading_status_keeps_the_given_order() -> None:
     result = with_reading_status([_book(8, "First"), _book(7, "Second")], records)
 
     assert [book["title"] for book in result] == ["First", "Second"]
+
+
+def test_with_current_reading_attaches_the_current_record_and_the_count() -> None:
+    records = [
+        _record(1, 7, "2024-01-01", "Abandoned"),
+        _record(2, 7, "2024-02-01", "Completed"),
+    ]
+
+    result = with_current_reading([_book(7)], records)
+
+    assert result[0]["current_reading"] == {
+        "id": 2,
+        "status": "Completed",
+        "start_date": "2024-02-01",
+        "end_date": None,
+        "rating": None,
+    }
+    assert result[0]["reading_count"] == 2
+
+
+def test_with_current_reading_keeps_a_book_that_has_none() -> None:
+    """Which Books belong on a surface is the caller's decision, not this fold's."""
+    assert with_current_reading([_book(8)], [_record(1, 7, "2024-01-01")]) == [
+        {"id": 8, "title": "A Book", "current_reading": None, "reading_count": 0}
+    ]
+
+
+def test_with_current_reading_leaves_an_adapters_own_books_untouched() -> None:
+    storage = MockStorage()
+    book = storage.add_book(isbn13="9780000000001", title="A Book", authors=["An Author"])
+    storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10")
+
+    with_current_reading(storage.get_all_books(), storage.get_readings())
+
+    assert "current_reading" not in storage.get_all_books()[0]
 
 
 def test_with_reading_status_returns_copies() -> None:

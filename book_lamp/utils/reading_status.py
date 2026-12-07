@@ -70,6 +70,54 @@ def latest_reading_by_book(
     return latest
 
 
+#: The fields of a Current Reading a Book card reads. The rest of the record —
+#: notes, when it was added — belongs to the Reading Log, not to every Book.
+CURRENT_READING_FIELDS = ("id", "status", "start_date", "end_date", "rating")
+
+
+def with_current_reading(
+    books: Iterable[Mapping[str, Any]],
+    records: Iterable[Mapping[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Books carrying the Reading that currently represents each, and how many.
+
+    A surface that says how each Book is going — My Books, or a search result —
+    would otherwise have to fetch the whole Reading Log and repeat the rule
+    above to answer it. ``current_reading`` is that Reading's own fields, so a
+    card can name its outcome and measure it; ``reading_count`` counts every
+    Reading the Book has gathered, so a card can say a Book holds more than one
+    attempt.
+
+    Books without a Reading are kept, carrying ``None``: which Books belong on a
+    surface is the caller's decision, not this fold's.
+
+    Returns:
+        New book dicts, in the order they were given.
+    """
+    latest = latest_reading_by_book(records)
+    counts: Dict[int, int] = {}
+    for record in records:
+        book_id = _as_identifier(record.get("book_id"))
+        if book_id is not None:
+            counts[book_id] = counts.get(book_id, 0) + 1
+
+    books_with_readings: List[Dict[str, Any]] = []
+    for book in books:
+        book_id = _as_identifier(book.get("id"))
+        current = latest.get(book_id) if book_id is not None else None
+        books_with_readings.append(
+            {
+                **book,
+                "current_reading": (
+                    {field: current.get(field) for field in CURRENT_READING_FIELDS} if current else None
+                ),
+                "reading_count": counts.get(book_id, 0) if book_id is not None else 0,
+            }
+        )
+
+    return books_with_readings
+
+
 def with_reading_status(
     books: Iterable[Mapping[str, Any]],
     records: Iterable[Mapping[str, Any]],

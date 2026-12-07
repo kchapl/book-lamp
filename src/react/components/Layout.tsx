@@ -14,7 +14,7 @@ const NAV_ITEMS: { path: string; label: string; icon: IconName }[] = [
     { path: '/', label: 'Home', icon: 'home' },
     { path: '/books', label: 'My Books', icon: 'books' },
     { path: '/reading-list', label: 'Reading List', icon: 'bookmark' },
-    { path: '/history', label: 'History', icon: 'history' },
+    { path: '/history', label: 'Readings', icon: 'history' },
     { path: '/dashboard', label: 'Dashboard', icon: 'chart' },
 ];
 
