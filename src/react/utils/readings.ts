@@ -12,7 +12,7 @@
  * telling themselves what happened rather than naming a status.
  */
 import type { Reading } from '../types';
-import { IN_PROGRESS_STATUS } from './status';
+import { ABANDONED_STATUS, COMPLETED_STATUS, IN_PROGRESS_STATUS } from './status';
 
 /**
  * A date as day, month, year — "20 Mar 2024".
@@ -77,8 +77,8 @@ export function durationLabel(days: number | null): string {
 
 /** The word a Reading's status is spoken as: Finished, Stopped, Reading. */
 export function outcomeWord(status?: string): 'Finished' | 'Stopped' | 'Reading' {
-    if (status === 'Completed') return 'Finished';
-    if (status === 'Abandoned') return 'Stopped';
+    if (status === COMPLETED_STATUS) return 'Finished';
+    if (status === ABANDONED_STATUS) return 'Stopped';
     return 'Reading';
 }
 

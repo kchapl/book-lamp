@@ -6,7 +6,7 @@
  * this module rather than each spelling the rules out again.
  */
 import React from 'react';
-import { IN_PROGRESS_STATUS, statusClass } from '../utils/status';
+import { ABANDONED_STATUS, COMPLETED_STATUS, IN_PROGRESS_STATUS, statusClass } from '../utils/status';
 import { durationDays, durationLabel } from '../utils/readings';
 
 /**
@@ -14,7 +14,7 @@ import { durationDays, durationLabel } from '../utils/readings';
  * Abandoned badge for a stopped one, and the status badge while it is open.
  */
 export const Outcome: React.FC<{ status?: string; rating?: number }> = ({ status, rating }) => {
-    if (status === 'Completed') {
+    if (status === COMPLETED_STATUS) {
         if (rating) {
             return (
                 <span className="reading-stars" aria-label={`${rating} out of 5 stars`}>
@@ -31,7 +31,7 @@ export const Outcome: React.FC<{ status?: string; rating?: number }> = ({ status
         return <span className="reading-outcome-plain">Finished</span>;
     }
 
-    if (status === 'Abandoned') {
+    if (status === ABANDONED_STATUS) {
         // The badge speaks the app's status, like the open one does. "Stopped"
         // stays in the prose: "Stopped 16 Jan 2024".
         return (
