@@ -6,6 +6,7 @@ import { useResource } from '../hooks/useResource';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import { DurationBadge, Outcome } from '../components/ReadingOutcome';
 import { anchorDate, dayMonthYear, groupedBy, monthYear } from '../utils/readings';
+import { IN_PROGRESS_STATUS } from '../utils/status';
 import type { HistoryFilters } from '../types';
 
 /** The reading log's filters, as they appear in the URL. */
@@ -120,7 +121,7 @@ const HistoryPage: React.FC = () => {
 
                             <ol className="ledger-rows">
                                 {month.items.map((reading) => {
-                                    const open = reading.status === 'In Progress';
+                                    const open = reading.status === IN_PROGRESS_STATUS;
 
                                     return (
                                         <li key={reading.id} className="ledger-row">
@@ -147,6 +148,9 @@ const HistoryPage: React.FC = () => {
                                                         </span>
                                                     )}
                                                 </span>
+                                                {reading.notes && (
+                                                    <span className="ledger-notes">{reading.notes}</span>
+                                                )}
                                             </span>
 
                                             <span className="ledger-verdict">

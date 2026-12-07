@@ -1,9 +1,9 @@
 /**
  * A Book as one card in My Books.
  *
- * Issue #433's first idea taken literally: the stars, or the Abandoned badge, or
- * the open Reading's badge sits on the cover itself, in the same corner every
- * time, so a shelf can be read at a glance without scanning a chip row.
+ * The stars, or the Abandoned badge, or the open Reading's badge sits on the
+ * cover itself, in the same corner every time, so a shelf can be read at a
+ * glance without scanning a chip row.
  *
  * The card keeps two zones. The Book — title, author, category — sits above a
  * hairline; the reader's standing with it sits below: how its current Reading

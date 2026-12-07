@@ -1,9 +1,9 @@
 /**
  * The verdict slot and the duration badge.
  *
- * Issue #433: a Reading's outcome is stars or a badge, and it sits in the same
- * place on every surface, so a shelf can be read at a glance. Both surfaces here
- * draw that slot from this module rather than each spelling the rules out again.
+ * A Reading's outcome is stars or a badge, and it sits in the same place on every
+ * surface, so a shelf can be read at a glance. Both surfaces draw that slot from
+ * this module rather than each spelling the rules out again.
  */
 import React from 'react';
 import { IN_PROGRESS_STATUS, statusClass } from '../utils/status';
@@ -51,9 +51,9 @@ export const Outcome: React.FC<{ status?: string; rating?: number }> = ({ status
 };
 
 /**
- * How long a Reading took — issue #433's "time between start and either stopped
- * or finished". An open Reading reads as "so far", and draws a dashed ring so it
- * is not mistaken for a finished span.
+ * How long a Reading took between its start and either end. An open Reading
+ * reads as "so far", and draws a dashed ring so it is not mistaken for a
+ * finished span.
  */
 export const DurationBadge: React.FC<{
     start?: string | null;

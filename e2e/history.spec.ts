@@ -22,8 +22,8 @@ test('lists every Reading under its month, and narrows the ledger', async ({ pag
     await expect(titles).toHaveText(['The Final Empire', 'Project Hail Mary', 'The Dispossessed']);
     await expect(dates).toHaveText(['1 May 2024', '12 Apr 2024', '20 Mar 2024']);
 
-    // Issue #433: the verdict column carries stars or the status badge, and the
-    // duration beside it.
+    // The verdict column carries stars or the status badge, and the duration
+    // beside it.
     await expect(page.locator('.ledger-verdict .status-badge')).toHaveText(['In Progress']);
     await expect(page.locator('.ledger-verdict .reading-stars')).toHaveText(['★★★★☆', '★★★★★']);
     await expect(page.locator('.ledger-verdict .duration-badge').first()).toContainText('so far');

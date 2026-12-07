@@ -66,7 +66,7 @@ test('a Book card states the Reading outcome on the cover and its length below',
     await page.goto('/books');
 
     const card = page.locator('.book-card').filter({ hasText: 'A History of England in 100 Places' });
-    // Issue #433: stars or the status badge live in the same place, on the cover.
+    // Stars or the status badge live in the same place, on the cover.
     await expect(card.locator('.book-card-outcome')).toHaveText('★★★★☆');
     await expect(card.locator('.book-card-facts')).toHaveText('Finished 10 Jun 2024');
     await expect(card.locator('.duration-badge')).toHaveText(['10 days']);

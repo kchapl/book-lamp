@@ -1,8 +1,8 @@
 /**
  * The rules that say a Reading's dates, its length and its outcome.
  *
- * Issue #433 pins the wording, and both surfaces read it from here, so these are
- * assertions about the wording itself rather than about either page.
+ * Both surfaces read the wording from here, so these are assertions about the
+ * wording itself rather than about either page.
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -48,6 +48,11 @@ describe('durationDays', () => {
 
     it('measures an open Reading against the given day', () => {
         expect(durationDays('2024-03-01', null, new Date('2024-03-10T00:00:00'))).toBe(10);
+    });
+
+    it('does not add a day to an open Reading because the hour is late', () => {
+        expect(durationDays('2024-03-10', null, new Date('2024-03-10T23:30:00'))).toBe(1);
+        expect(durationDays('2024-03-01', null, new Date('2024-03-10T23:30:00'))).toBe(10);
     });
 
     it('has nothing to say without a start date', () => {

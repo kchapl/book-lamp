@@ -1,10 +1,10 @@
 /**
  * How a Reading is written down.
  *
- * Issue #433 pins three things about the wording: a date is day, month, year; a
- * Reading states how long it took; and its outcome — stars or a badge — sits in
- * the same place every time. The rules live here so My Books and Readings cannot
- * drift apart about them.
+ * Three things are pinned here: a date is day, month, year; a Reading states how
+ * long it took; and its outcome — stars or a badge — sits in the same place every
+ * time. The rules live here so My Books and Readings cannot drift apart about
+ * them.
  *
  * The badge keeps the app's own status words (In Progress, Abandoned), because
  * it is the status. The sentence a card writes beside it is plainer prose —
@@ -44,11 +44,18 @@ export function anchorDate(reading: Pick<Reading, 'start_date' | 'end_date'>): s
     return reading.end_date || reading.start_date;
 }
 
+/** A day at midnight, so a span between two dates is a whole number of days. */
+function startOfDay(date: Date): Date {
+    return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 /**
  * How long a Reading took, in whole days, counting its two ends.
  *
- * An open Reading is measured against today, so it reads as "so far".
- * `today` is a parameter so the number can be tested without the clock.
+ * Both ends are taken at midnight: a finished Reading from its end date, and an
+ * open one from the start of today rather than the current time, which would
+ * otherwise round the span up by a day once the afternoon arrived. `today` is a
+ * parameter so the number can be tested without the clock.
  */
 export function durationDays(
     start?: string | null,
@@ -57,7 +64,7 @@ export function durationDays(
 ): number | null {
     if (!start) return null;
     const from = new Date(`${start}T00:00:00`);
-    const to = end ? new Date(`${end}T00:00:00`) : today;
+    const to = end ? new Date(`${end}T00:00:00`) : startOfDay(today);
     if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null;
     const days = Math.round((to.getTime() - from.getTime()) / 86_400_000);
     return days >= 0 ? days + 1 : null;

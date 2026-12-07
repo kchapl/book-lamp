@@ -602,8 +602,8 @@ textarea {
 /* =============================================================================
    BOOK CARD — one card per Book, with the outcome on the cover
 
-   The verdict sits on the cover itself, in the same corner every time (issue
-   #433), so a shelf reads at a glance: stars, Abandoned, or an open Reading.
+   The verdict sits on the cover itself, in the same corner every time, so a
+   shelf reads at a glance: stars, Abandoned, or an open Reading.
    ============================================================================= */
 
 .book-card-grid {
@@ -668,7 +668,6 @@ textarea {
     opacity: 0.5;
 }
 
-/* The one corner, whatever the outcome is. */
 .book-card-outcome {
     position: absolute;
     top: var(--bl-space-2);

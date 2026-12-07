@@ -175,6 +175,26 @@ describe('Readings ledger', () => {
         expect(container.querySelector('.category-badge')).toBeNull();
     });
 
+    it('keeps the note a Reading carries', async () => {
+        history.mockResolvedValue(
+            response([
+                reading({
+                    id: 1,
+                    book_id: 10,
+                    book_title: 'Dune',
+                    end_date: '2024-03-20',
+                    notes: 'Read it on the train.',
+                }),
+            ])
+        );
+
+        const { container } = renderAt();
+
+        await waitFor(() =>
+            expect(container.querySelector('.ledger-notes')?.textContent).toBe('Read it on the train.')
+        );
+    });
+
     it('links the line to its Book', async () => {
         history.mockResolvedValue(
             response([reading({ id: 1, book_id: 10, book_title: 'Dune', end_date: '2024-03-20' })])
