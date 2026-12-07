@@ -806,6 +806,7 @@
 
 .status-card-top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: var(--bl-space-3);
@@ -820,6 +821,9 @@
 }
 
 .status-card-value {
+    /* When the label and count cannot share a line, the count wraps beneath
+       the label and stays at the card's trailing edge rather than overflowing. */
+    margin-left: auto;
     font-family: var(--bl-font-display);
     font-size: 2.75rem;
     font-weight: 600;
@@ -1097,6 +1101,12 @@
 @media (max-width: 900px) {
     .dashboard-grid-split { grid-template-columns: 1fr; }
     .status-board { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+
+/* A phone gives each status its full width; two cards side by side left too
+   little room for a label beside a three-digit count. */
+@media (max-width: 640px) {
+    .status-board { grid-template-columns: 1fr; }
 }
 
 /* =============================================================================
