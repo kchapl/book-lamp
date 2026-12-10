@@ -385,3 +385,113 @@ def test_search_books_keeps_an_author_answer_that_does_not_match_the_title(monke
     results = lookup_module.search_books("Ursula K. Le Guin")
 
     assert [candidate["isbn13"] for candidate in results] == ["555"]
+
+
+def test_a_failed_title_search_is_not_reported_as_no_matches(monkeypatch):
+    """An empty author index is not evidence that a title does not exist.
+
+    A book title asked of the author search matches no author, so it answers
+    empty while the title searches are down. Reading that as "nothing matched"
+    told the reader a Book no provider carried — the report in #431.
+    """
+
+    def down(*args, **kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", down)
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", down)
+    monkeypatch.setattr(lookup_module, "lookup_books_by_author", lambda *args, **kwargs: [])
+
+    with pytest.raises(lookup_module.BookSearchUnavailable):
+        lookup_module.search_books("King John: Treachery, Tyranny and the Road to Magna Carta")
+
+
+def test_an_author_answer_stands_when_the_title_searches_fail(monkeypatch):
+    """When the title searches are down, an author's Books are still an answer."""
+
+    def down(*args, **kwargs):
+        raise RuntimeError("provider down")
+
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", down)
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", down)
+    monkeypatch.setattr(
+        lookup_module,
+        "lookup_books_by_author",
+        lambda *args, **kwargs: [_candidate("555", title="The Left Hand of Darkness")],
+    )
+
+    results = lookup_module.search_books("Ursula K. Le Guin")
+
+    assert [candidate["isbn13"] for candidate in results] == ["555"]
+
+
+def test_a_provider_that_is_briefly_down_is_asked_again(monkeypatch):
+    """A 503 is a provider having a bad moment, not a refusal of the question."""
+    session = _Session(
+        _Response({"error": "unavailable"}, status=503),
+        _Response({"docs": [{"title": "Dune", "isbn": ["9780441013593"]}]}),
+    )
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+    monkeypatch.setattr(lookup_module.time, "sleep", lambda seconds: None)
+
+    results = lookup_module._open_library_title_search("Dune", None)
+
+    assert [candidate["isbn13"] for candidate in results] == ["9780441013593"]
+
+
+def test_a_provider_that_stays_down_is_not_asked_forever(monkeypatch):
+    """The retries are bounded, and the pauses between them grow."""
+    session = _Session(*[_Response({"error": "unavailable"}, status=503) for _ in range(3)])
+    pauses: list = []
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+    monkeypatch.setattr(lookup_module.time, "sleep", pauses.append)
+
+    with pytest.raises(requests.HTTPError):
+        lookup_module._open_library_title_search("Dune", None, strict=True)
+
+    assert pauses == [0.5, 1.0]
+
+
+def test_a_rate_limit_is_not_retried(monkeypatch):
+    """A quota refusal will refuse again within the same search."""
+    session = _Session(_Response({"error": "rate limited"}, status=429))
+    pauses: list = []
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+    monkeypatch.setattr(lookup_module.time, "sleep", pauses.append)
+
+    with pytest.raises(requests.HTTPError):
+        lookup_module._open_library_title_search("Dune", None, strict=True)
+
+    assert pauses == []
+
+
+class _RecordingSession:
+    """A provider that answers with nothing and keeps what it was asked."""
+
+    def __init__(self) -> None:
+        self.requests: list = []
+
+    def get(self, url, params=None, **kwargs):
+        self.requests.append(params or {})
+        return _Response({"items": []})
+
+
+def test_google_books_sends_the_configured_api_key(monkeypatch):
+    """A configured key gives the search its own quota."""
+    session = _RecordingSession()
+    monkeypatch.setenv("GOOGLE_BOOKS_API_KEY", "test-key")
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+
+    lookup_module._google_books_title_search("Dune", None)
+
+    assert session.requests[-1]["key"] == "test-key"
+
+
+def test_google_books_works_without_an_api_key(monkeypatch):
+    """The key is optional: an unconfigured deployment still searches."""
+    session = _RecordingSession()
+    monkeypatch.delenv("GOOGLE_BOOKS_API_KEY", raising=False)
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+
+    assert lookup_module._google_books_title_search("Dune", None) == []
+    assert "key" not in session.requests[-1]

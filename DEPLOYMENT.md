@@ -13,6 +13,25 @@ Set the following environment variables in your Render web service:
 | `FLASK_DEBUG` | Set to `False` for production deployment (set to `True` for development debugging - doesn't affect authentication) |
 | `GOOGLE_CLIENT_ID` | Google One Tap Client ID (optional, for login) |
 | `LLM_API_KEY` | OpenAI API key (optional, for AI features) |
+| `GOOGLE_BOOKS_API_KEY` | Google Books API key (optional; without it the book search uses Google's smaller shared anonymous quota) |
+
+### Google Books API Key (Optional)
+
+Book search asks Google Books and Open Library. Without a key, Google answers
+from its shared anonymous quota — a few hundred requests a day for everyone
+behind the same address — and then refuses with `429`. A free key gives the
+deployment its own quota:
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create or pick a
+   project.
+2. Under **APIs & Services → Library**, enable **Books API**.
+3. Under **APIs & Services → Credentials**, create an **API key**. Restrict it to
+   the Books API.
+4. Set `GOOGLE_BOOKS_API_KEY` in the service's environment variables.
+
+The search works without the key: a missing one is not an error. A refusal is
+still reported as an unavailable search rather than as no matches, so a
+configured key only widens the chance of an answer.
 
 ### Neon Database Setup
 
