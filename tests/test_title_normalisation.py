@@ -12,6 +12,8 @@ from book_lamp.utils.books import normalise_provider_title
 
 
 class _Response:
+    status_code = 200
+
     def __init__(self, payload: dict) -> None:
         self._payload = payload
 
