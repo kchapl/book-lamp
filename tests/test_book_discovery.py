@@ -105,12 +105,17 @@ class _Session:
 def test_search_books_reports_an_outage_when_providers_return_http_errors(monkeypatch):
     """A 429 or 503 JSON body is a failed provider, not an empty result."""
     # Open Library's title search, then Google Books, then the author search.
+    # The first two refuse at once (429); the author search answers 503 three
+    # times, so its retries are spent before the search is declared unavailable.
     session = _Session(
         _Response({"error": "rate limited"}, status=429),
         _Response({"error": {"code": 429}}, status=429),
         _Response({"error": "rate limited"}, status=503),
+        _Response({"error": "rate limited"}, status=503),
+        _Response({"error": "rate limited"}, status=503),
     )
     monkeypatch.setattr(lookup_module, "_get_session", lambda: session)
+    monkeypatch.setattr(lookup_module.time, "sleep", lambda seconds: None)
 
     with pytest.raises(lookup_module.BookSearchUnavailable):
         lookup_module.search_books("Dune")
@@ -450,6 +455,44 @@ def test_a_provider_that_stays_down_is_not_asked_forever(monkeypatch):
         lookup_module._open_library_title_search("Dune", None, strict=True)
 
     assert pauses == [0.5, 1.0]
+
+
+def test_a_provider_that_outlasts_the_search_budget_is_not_asked_again(monkeypatch):
+    """A retry has to fit inside the search deadline instead of extending it."""
+    session = _Session(*[_Response({"error": "unavailable"}, status=503) for _ in range(3)])
+    now = [1000.0]
+    pauses: list = []
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(
+        lookup_module.time,
+        "sleep",
+        lambda seconds: (pauses.append(seconds), now.__setitem__(0, now[0] + seconds)),
+    )
+
+    with pytest.raises(requests.HTTPError):
+        lookup_module._get_with_retry(session, "https://example.test", deadline=1000.4)
+
+    assert pauses == []
+    assert len(session._responses) == 2
+
+
+def test_search_books_bounds_every_provider_by_the_same_deadline(monkeypatch):
+    """The providers share one budget, so a slow first one cannot starve the rest."""
+    deadlines: list = []
+
+    def record(*args, **kwargs):
+        deadlines.append(kwargs.get("deadline"))
+        return []
+
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", record)
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", record)
+    monkeypatch.setattr(lookup_module, "lookup_books_by_author", record)
+
+    lookup_module.search_books("Dune")
+
+    assert len(deadlines) == 3
+    assert None not in deadlines
+    assert len(set(deadlines)) == 1
 
 
 def test_a_rate_limit_is_not_retried(monkeypatch):

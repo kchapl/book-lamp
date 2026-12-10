@@ -39,6 +39,12 @@ TITLE_SEARCH_LIMIT = 5
 RETRYABLE_STATUSES = frozenset({500, 502, 503, 504})
 SEARCH_ATTEMPTS = 3
 SEARCH_BACKOFF_SECONDS = 0.5
+# A search runs inside one web request, and Gunicorn's default worker timeout
+# is 30 seconds. Retries must fit inside that time rather than extend it.
+SEARCH_BUDGET_SECONDS = 25.0
+# A retry is only worth starting when the request can still get a useful answer
+# back before the deadline.
+MIN_RETRY_WINDOW_SECONDS = 1.0
 
 
 class BookSearchUnavailable(Exception):
@@ -91,6 +97,7 @@ def _get_with_retry(
     *,
     params: Optional[Dict[str, str]] = None,
     timeout: float = 10,
+    deadline: Optional[float] = None,
 ) -> requests.Response:
     """GET a provider URL, retrying the failures that might pass next time.
 
@@ -98,24 +105,36 @@ def _get_with_retry(
     again after a short, growing pause. A 4xx — a 429 quota refusal included —
     is the provider's answer, and asking again within the same search only
     spends the pause and reaches the same refusal, so it is raised at once.
+
+    ``deadline`` is the ``time.monotonic()`` value by which the whole search
+    must be answered. A request is only retried when the pause and another
+    attempt still fit before it, and each attempt is cut down to the time left,
+    so a hung provider cannot spend the budget of the providers after it.
     """
-    last_error: Optional[Exception] = None
-    for attempt in range(SEARCH_ATTEMPTS):
+    error: Exception = requests.Timeout("book search budget exhausted")
+    attempt = 0
+    while True:
+        remaining = None if deadline is None else deadline - time.monotonic()
+        if remaining is not None and remaining <= 0:
+            raise error
+        attempt_timeout = timeout if remaining is None else min(timeout, remaining)
         try:
-            response = session.get(url, params=params, timeout=timeout)
+            response = session.get(url, params=params, timeout=attempt_timeout)
         except requests.RequestException as e:
-            last_error = e
+            error = e
         else:
             if response.status_code not in RETRYABLE_STATUSES:
                 response.raise_for_status()
                 return response
-            last_error = requests.HTTPError(f"HTTP {response.status_code}")
-        if attempt < SEARCH_ATTEMPTS - 1:
-            time.sleep(SEARCH_BACKOFF_SECONDS * (2**attempt))
+            error = requests.HTTPError(f"HTTP {response.status_code}")
 
-    if last_error is None:
-        raise requests.HTTPError("provider did not answer")
-    raise last_error
+        attempt += 1
+        if attempt >= SEARCH_ATTEMPTS:
+            raise error
+        pause = SEARCH_BACKOFF_SECONDS * (2 ** (attempt - 1))
+        if deadline is not None and time.monotonic() + pause + MIN_RETRY_WINDOW_SECONDS > deadline:
+            raise error
+        time.sleep(pause)
 
 
 def _clean_title_for_search(title: str) -> str:
@@ -430,7 +449,12 @@ def lookup_books_batch(isbn13_list: List[str], force_refresh: bool = False) -> D
     return results
 
 
-def lookup_books_by_author(author_name: str, max_results: int = 50, strict: bool = False) -> List[Dict[str, Any]]:
+def lookup_books_by_author(
+    author_name: str,
+    max_results: int = 50,
+    strict: bool = False,
+    deadline: Optional[float] = None,
+) -> List[Dict[str, Any]]:
     """Search Open Library for all books by a given author name.
 
     Returns deduplicated results with the latest edition per title, sorted
@@ -445,6 +469,10 @@ def lookup_books_by_author(author_name: str, max_results: int = 50, strict: bool
         thumbnail_url, isbn13, publisher, description.
     """
     session = _get_session()
+    if deadline is None:
+        # Called on its own by the author page, this still has to finish inside
+        # one web request; a retry may not outlive the worker waiting for it.
+        deadline = time.monotonic() + SEARCH_BUDGET_SECONDS
 
     params: Dict[str, str] = {
         "author": author_name,
@@ -454,7 +482,7 @@ def lookup_books_by_author(author_name: str, max_results: int = 50, strict: bool
 
     books: List[Dict[str, Any]] = []
     try:
-        response = _get_with_retry(session, OPEN_LIBRARY_SEARCH_API, params=params, timeout=15)
+        response = _get_with_retry(session, OPEN_LIBRARY_SEARCH_API, params=params, timeout=15, deadline=deadline)
         docs = response.json().get("docs") or []
 
         # Deduplicate by normalised title, keeping the entry with the latest year.
@@ -673,7 +701,12 @@ def _title_match_rank(candidate: Dict[str, Any], title: str, author: str) -> tup
     return (title_rank, author_rank)
 
 
-def _open_library_title_search(title: str, author: Optional[str], strict: bool = False) -> List[Dict[str, Any]]:
+def _open_library_title_search(
+    title: str,
+    author: Optional[str],
+    strict: bool = False,
+    deadline: Optional[float] = None,
+) -> List[Dict[str, Any]]:
     """Search Open Library for editions of a title, by title and author.
 
     Unlike the cover lookups, this keeps the candidates separate: a reader who
@@ -695,6 +728,7 @@ def _open_library_title_search(title: str, author: Optional[str], strict: bool =
             OPEN_LIBRARY_SEARCH_API,
             params={"q": query, "limit": "20", "fields": fields},
             timeout=10,
+            deadline=deadline,
         )
         docs: List[Dict[str, Any]] = response.json().get("docs") or []
     except Exception as e:
@@ -732,7 +766,12 @@ def _open_library_title_search(title: str, author: Optional[str], strict: bool =
     return results
 
 
-def _google_books_title_search(title: str, author: Optional[str], strict: bool = False) -> List[Dict[str, Any]]:
+def _google_books_title_search(
+    title: str,
+    author: Optional[str],
+    strict: bool = False,
+    deadline: Optional[float] = None,
+) -> List[Dict[str, Any]]:
     """Search Google Books for editions of a title, by title and author.
 
     Google indexes editions Open Library does not, and its identifiers are
@@ -749,6 +788,7 @@ def _google_books_title_search(title: str, author: Optional[str], strict: bool =
             GOOGLE_BOOKS_API,
             params=_google_books_params(q=query, maxResults="10"),
             timeout=10,
+            deadline=deadline,
         )
         items = response.json().get("items") or []
     except Exception as e:
@@ -789,10 +829,11 @@ def search_books_by_title_author(
     if not cleaned_title:
         return []
 
+    deadline = time.monotonic() + SEARCH_BUDGET_SECONDS
     candidates: List[Dict[str, Any]] = []
     seen: set = set()
     for find in (_open_library_title_search, _google_books_title_search):
-        for candidate in find(cleaned_title, cleaned_author or None):
+        for candidate in find(cleaned_title, cleaned_author or None, deadline=deadline):
             isbn = candidate.get("isbn13")
             if not isbn or isbn in seen:
                 # Two providers describing one edition is one answer, not two.
@@ -828,10 +869,11 @@ def search_books(query: str, limit: int = TITLE_SEARCH_LIMIT) -> List[Dict[str, 
     # titles — "Ursula K. Le Guin" is the title of nothing she wrote.
     by_author: set = set()
 
+    deadline = time.monotonic() + SEARCH_BUDGET_SECONDS
     providers = (
-        (lambda: _open_library_title_search(cleaned, None, strict=True), True),
-        (lambda: _google_books_title_search(cleaned, None, strict=True), True),
-        (lambda: lookup_books_by_author(cleaned, strict=True), False),
+        (lambda: _open_library_title_search(cleaned, None, strict=True, deadline=deadline), True),
+        (lambda: _google_books_title_search(cleaned, None, strict=True, deadline=deadline), True),
+        (lambda: lookup_books_by_author(cleaned, strict=True, deadline=deadline), False),
     )
 
     for lookup, matches_by_title in providers:
