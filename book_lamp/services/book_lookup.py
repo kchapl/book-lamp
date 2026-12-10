@@ -91,6 +91,19 @@ def _google_books_params(**params: str) -> Dict[str, str]:
     return params
 
 
+def _redact_api_key(message: str) -> str:
+    """Hide a configured Google Books key in text that is about to be logged.
+
+    ``requests`` puts the full request URL in some of its exception messages,
+    and Google Books' URL carries the key as a query parameter. Debug logs must
+    not keep it.
+    """
+    key = (os.environ.get("GOOGLE_BOOKS_API_KEY") or "").strip()
+    if key:
+        return message.replace(key, "[redacted]")
+    return message
+
+
 def _get_with_retry(
     session: requests.Session,
     url: str,
@@ -124,7 +137,10 @@ def _get_with_retry(
             error = e
         else:
             if response.status_code not in RETRYABLE_STATUSES:
-                response.raise_for_status()
+                if response.status_code >= 400:
+                    # requests' own error repeats the full URL, which carries a
+                    # configured Google Books key; the status is enough.
+                    raise requests.HTTPError(f"HTTP {response.status_code}")
                 return response
             error = requests.HTTPError(f"HTTP {response.status_code}")
 
@@ -792,7 +808,7 @@ def _google_books_title_search(
         )
         items = response.json().get("items") or []
     except Exception as e:
-        logger.debug(f"Google Books title search failed for '{title}': {e}")
+        logger.debug(f"Google Books title search failed for '{title}': {_redact_api_key(str(e))}")
         if strict:
             raise
         return []
@@ -900,7 +916,7 @@ def search_books(query: str, limit: int = TITLE_SEARCH_LIMIT) -> List[Dict[str, 
         try:
             results = lookup(provider_deadline)
         except Exception as e:
-            logger.debug(f"Book search provider failed for '{cleaned}': {e}")
+            logger.debug(f"Book search provider failed for '{cleaned}': {_redact_api_key(str(e))}")
             continue
 
         # A provider that answered with nothing is still an answer: "no
@@ -951,7 +967,7 @@ def _lookup_google_books(isbn13: str) -> Optional[Dict[str, Optional[Any]]]:
         if "items" in data and data["items"]:
             return _parse_google_books_item(data["items"][0])
     except Exception as e:
-        logger.debug(f"Google Books lookup failed for {isbn13}: {e}")
+        logger.debug(f"Google Books lookup failed for {isbn13}: {_redact_api_key(str(e))}")
     return None
 
 
@@ -974,7 +990,7 @@ def _lookup_google_books_search(title: str, author: Optional[str] = None) -> Opt
                     return _parse_google_books_item(item)
             return _parse_google_books_item(data["items"][0])
     except Exception as e:
-        logger.debug(f"Google Books search failed: {e}")
+        logger.debug(f"Google Books search failed: {_redact_api_key(str(e))}")
     return None
 
 

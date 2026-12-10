@@ -568,3 +568,35 @@ def test_google_books_works_without_an_api_key(monkeypatch):
 
     assert lookup_module._google_books_title_search("Dune", None) == []
     assert "key" not in session.requests[-1]
+
+
+def test_an_http_error_does_not_repeat_the_request_url(monkeypatch):
+    """requests' message carries the keyed URL, so only the status is raised."""
+
+    class _UrlResponse(_Response):
+        url = "https://www.googleapis.com/books/v1/volumes?q=Dune&key=test-key"
+
+    session = _Session(_UrlResponse({"error": "rate limited"}, status=429))
+
+    with pytest.raises(requests.HTTPError) as error:
+        lookup_module._get_with_retry(session, "https://example.test")
+
+    assert "test-key" not in str(error.value)
+
+
+def test_a_google_books_failure_does_not_log_the_api_key(monkeypatch, caplog):
+    """A connection error repeats the URL too, so the log gets it redacted."""
+
+    class _FailingSession:
+        def get(self, *args, **kwargs):
+            raise requests.ConnectionError("https://www.googleapis.com/books/v1/volumes?q=Dune&key=test-key")
+
+    monkeypatch.setenv("GOOGLE_BOOKS_API_KEY", "test-key")
+    monkeypatch.setattr(lookup_module, "_get_session", lambda: _FailingSession())
+    monkeypatch.setattr(lookup_module.time, "sleep", lambda seconds: None)
+
+    with caplog.at_level("DEBUG", logger="book_lamp"):
+        assert lookup_module._google_books_title_search("Dune", None) == []
+
+    assert "test-key" not in caplog.text
+    assert "[redacted]" in caplog.text
