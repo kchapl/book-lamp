@@ -482,23 +482,47 @@ def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
     windows: dict = {}
     monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
 
-    def provider(name: str):
+    def provider(name: str, spend: float):
         def answer(*args, **kwargs):
             windows[name] = kwargs["deadline"] - now[0]
-            now[0] += lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS
+            now[0] += spend
             return []
 
         return answer
 
-    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library"))
-    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google"))
-    monkeypatch.setattr(lookup_module, "lookup_books_by_author", provider("author"))
+    share = lookup_module.SEARCH_BUDGET_SECONDS / 3
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library", share))
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google", share))
+    monkeypatch.setattr(lookup_module, "lookup_books_by_author", provider("author", 0))
 
     lookup_module.search_books("Ursula K. Le Guin")
 
-    assert windows["open_library"] <= lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS + 0.01
-    assert windows["google"] <= lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS + 0.01
+    assert windows["open_library"] <= share + 0.01
+    assert windows["google"] <= share + 0.01
     assert windows["author"] > 0
+
+
+def test_a_quick_title_search_leaves_the_rest_of_the_budget_to_the_author_search(monkeypatch):
+    """The share is of the time still left, not a fixed slice of the total."""
+    now = [1000.0]
+    windows: dict = {}
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
+
+    def provider(name: str, spend: float):
+        def answer(*args, **kwargs):
+            windows[name] = kwargs["deadline"] - now[0]
+            now[0] += spend
+            return []
+
+        return answer
+
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library", 1.0))
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google", 1.0))
+    monkeypatch.setattr(lookup_module, "lookup_books_by_author", provider("author", 0))
+
+    lookup_module.search_books("Ursula K. Le Guin")
+
+    assert windows["author"] > lookup_module.SEARCH_BUDGET_SECONDS - 3
 
 
 def test_a_rate_limit_is_not_retried(monkeypatch):
