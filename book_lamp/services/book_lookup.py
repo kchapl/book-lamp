@@ -42,6 +42,10 @@ SEARCH_BACKOFF_SECONDS = 0.5
 # A search runs inside one web request, and Gunicorn's default worker timeout
 # is 30 seconds. Retries must fit inside that time rather than extend it.
 SEARCH_BUDGET_SECONDS = 25.0
+# A search makes up to three provider lookups, so each gets a share of that
+# budget: a provider that hangs or retries cannot spend the time reserved for
+# the ones after it (an author-name query is answered by the last one).
+SEARCH_PROVIDER_BUDGET_SECONDS = SEARCH_BUDGET_SECONDS / 3
 # A retry is only worth starting when the request can still get a useful answer
 # back before the deadline.
 MIN_RETRY_WINDOW_SECONDS = 1.0
@@ -833,7 +837,8 @@ def search_books_by_title_author(
     candidates: List[Dict[str, Any]] = []
     seen: set = set()
     for find in (_open_library_title_search, _google_books_title_search):
-        for candidate in find(cleaned_title, cleaned_author or None, deadline=deadline):
+        provider_deadline = min(deadline, time.monotonic() + SEARCH_PROVIDER_BUDGET_SECONDS)
+        for candidate in find(cleaned_title, cleaned_author or None, deadline=provider_deadline):
             isbn = candidate.get("isbn13")
             if not isbn or isbn in seen:
                 # Two providers describing one edition is one answer, not two.
@@ -871,14 +876,27 @@ def search_books(query: str, limit: int = TITLE_SEARCH_LIMIT) -> List[Dict[str, 
 
     deadline = time.monotonic() + SEARCH_BUDGET_SECONDS
     providers = (
-        (lambda: _open_library_title_search(cleaned, None, strict=True, deadline=deadline), True),
-        (lambda: _google_books_title_search(cleaned, None, strict=True, deadline=deadline), True),
-        (lambda: lookup_books_by_author(cleaned, strict=True, deadline=deadline), False),
+        (
+            lambda provider_deadline: _open_library_title_search(
+                cleaned, None, strict=True, deadline=provider_deadline
+            ),
+            True,
+        ),
+        (
+            lambda provider_deadline: _google_books_title_search(
+                cleaned, None, strict=True, deadline=provider_deadline
+            ),
+            True,
+        ),
+        (lambda provider_deadline: lookup_books_by_author(cleaned, strict=True, deadline=provider_deadline), False),
     )
 
     for lookup, matches_by_title in providers:
+        # Each lookup gets at most its share, so Google Books retrying through
+        # its slice cannot leave the author lookup with no time to answer.
+        provider_deadline = min(deadline, time.monotonic() + SEARCH_PROVIDER_BUDGET_SECONDS)
         try:
-            results = lookup()
+            results = lookup(provider_deadline)
         except Exception as e:
             logger.debug(f"Book search provider failed for '{cleaned}': {e}")
             continue

@@ -476,23 +476,29 @@ def test_a_provider_that_outlasts_the_search_budget_is_not_asked_again(monkeypat
     assert len(session._responses) == 2
 
 
-def test_search_books_bounds_every_provider_by_the_same_deadline(monkeypatch):
-    """The providers share one budget, so a slow first one cannot starve the rest."""
-    deadlines: list = []
+def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
+    """Each provider gets its own slice, so retries cannot starve the last one."""
+    now = [1000.0]
+    windows: dict = {}
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
 
-    def record(*args, **kwargs):
-        deadlines.append(kwargs.get("deadline"))
-        return []
+    def provider(name: str):
+        def answer(*args, **kwargs):
+            windows[name] = kwargs["deadline"] - now[0]
+            now[0] += lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS
+            return []
 
-    monkeypatch.setattr(lookup_module, "_open_library_title_search", record)
-    monkeypatch.setattr(lookup_module, "_google_books_title_search", record)
-    monkeypatch.setattr(lookup_module, "lookup_books_by_author", record)
+        return answer
 
-    lookup_module.search_books("Dune")
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library"))
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google"))
+    monkeypatch.setattr(lookup_module, "lookup_books_by_author", provider("author"))
 
-    assert len(deadlines) == 3
-    assert None not in deadlines
-    assert len(set(deadlines)) == 1
+    lookup_module.search_books("Ursula K. Le Guin")
+
+    assert windows["open_library"] <= lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS + 0.01
+    assert windows["google"] <= lookup_module.SEARCH_PROVIDER_BUDGET_SECONDS + 0.01
+    assert windows["author"] > 0
 
 
 def test_a_rate_limit_is_not_retried(monkeypatch):
