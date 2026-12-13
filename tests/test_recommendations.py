@@ -9,6 +9,7 @@ from book_lamp.services.recommendations import (
     STATE_NO_LIKED_BOOKS,
     STATE_OK,
     _is_cache_stale,
+    exclude_known_books,
     get_all_known_titles,
     get_liked_books,
     get_or_refresh_recommendations,
@@ -143,6 +144,144 @@ def test_get_liked_books_sorted_by_end_date():
     storage = _make_storage(books=books, records=records)
     liked = get_liked_books(storage)
     assert liked[0]["title"] == "Book B"  # Most recent first
+
+
+# ---------------------------------------------------------------------------
+# exclude_known_books
+# ---------------------------------------------------------------------------
+
+
+def _recommendation(title="Foundation", author="Isaac Asimov", isbn13="9780553293357", **extra):
+    recommendation = {"title": title, "author": author, "isbn13": isbn13, "justification": "Test"}
+    recommendation.update(extra)
+    return recommendation
+
+
+def test_a_book_in_the_reading_history_is_not_recommended():
+    """The model was told not to, but the collection is what makes it true."""
+    books = [
+        {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
+        {"id": 2, "title": "Dune", "author": "Frank Herbert"},
+    ]
+    records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
+    known = _recommendation(title="The Kraken Wakes", author="John Wyndham", isbn13="9780722180976")
+    unknown = _recommendation()
+    storage = _make_storage(books=books, records=records)
+    llm = _make_llm(recs=[known, unknown])
+
+    result = refresh_recommendations(storage, llm)
+
+    assert result.books == [unknown]
+    assert result.state == STATE_OK
+    storage.save_recommendations.assert_called_once_with([unknown])
+
+
+def test_refresh_says_failed_when_every_answer_is_already_known():
+    books = [
+        {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
+        {"id": 2, "title": "Dune", "author": "Frank Herbert"},
+    ]
+    records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
+    known = _recommendation(title="The Kraken Wakes", author="John Wyndham", isbn13="9780722180976")
+    storage = _make_storage(books=books, records=records)
+    llm = _make_llm(recs=[known])
+
+    result = refresh_recommendations(storage, llm)
+
+    assert result.books == []
+    assert result.state == STATE_FAILED
+    storage.save_recommendations.assert_not_called()
+
+
+def test_a_book_on_the_reading_list_is_not_recommended():
+    books = [
+        {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
+        {"id": 2, "title": "Dune", "author": "Frank Herbert"},
+    ]
+    records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
+    storage = _make_storage(books=books, records=records)
+    queued = _recommendation(title="The Kraken Wakes", author="John Wyndham", isbn13="9780722180976")
+
+    assert exclude_known_books(storage, [queued]) == []
+
+
+def test_an_isbn_matches_even_when_the_title_is_written_differently():
+    books = [{"id": 1, "title": "Dune", "isbn13": "9780441013593", "author": "Frank Herbert"}]
+    storage = _make_storage(books=books)
+    edition = _recommendation(title="Dune: Deluxe Edition", author="Frank Herbert", isbn13="978-0-441-01359-3")
+
+    assert exclude_known_books(storage, [edition]) == []
+
+
+def test_a_main_title_matches_an_owned_edition_that_has_a_subtitle():
+    books = [
+        {
+            "id": 1,
+            "title": "The Kraken Wakes",
+            "subtitle": "A Novel",
+            "author": "John Wyndham",
+        }
+    ]
+    storage = _make_storage(books=books)
+    suggestion = _recommendation(
+        title="The Kraken Wakes",
+        author="John Wyndham",
+        isbn13="9780722180976",
+    )
+
+    assert exclude_known_books(storage, [suggestion]) == []
+
+
+def test_another_volume_in_the_same_series_is_still_recommended():
+    """A whole title names the volume; the main title alone would hide the sequel."""
+    books = [
+        {
+            "id": 1,
+            "title": "The Expanse",
+            "subtitle": "Leviathan Wakes",
+            "author": "James S. A. Corey",
+        }
+    ]
+    storage = _make_storage(books=books)
+    sequel = _recommendation(
+        title="The Expanse: Caliban's War",
+        author="James S. A. Corey",
+        isbn13="9780316129060",
+    )
+
+    assert exclude_known_books(storage, [sequel]) == [sequel]
+
+
+def test_a_fresh_cache_drops_a_book_the_reader_has_since_added():
+    cached = [
+        _recommendation(title="The Kraken Wakes", isbn13="9780722180976", created_at=_fresh_ts()),
+        _recommendation(title="Foundation", created_at=_fresh_ts()),
+    ]
+    books = [{"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"}]
+    storage = _make_storage(books=books, cached_recs=cached)
+    llm = _make_llm()
+
+    result = get_or_refresh_recommendations(storage, llm)
+
+    assert [book["title"] for book in result.books] == ["Foundation"]
+    llm.generate_recommendations.assert_not_called()
+
+
+def test_a_cache_of_only_known_books_is_regenerated():
+    cached = [_recommendation(title="The Kraken Wakes", isbn13="9780722180976", created_at=_fresh_ts())]
+    books = [
+        {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
+        {"id": 2, "title": "Dune", "author": "Frank Herbert"},
+    ]
+    records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
+    fresh = _recommendation()
+    storage = _make_storage(books=books, records=records, cached_recs=cached)
+    llm = _make_llm(recs=[fresh])
+
+    result = get_or_refresh_recommendations(storage, llm)
+
+    assert result.books == [fresh]
+    llm.generate_recommendations.assert_called_once()
 
 
 # ---------------------------------------------------------------------------

@@ -15,7 +15,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.books import full_title
+from book_lamp.utils.books import full_title, normalise_title_pair, normalize_isbn, title_key
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,52 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
+def _work_keys(title: object, subtitle: object = None) -> tuple[str, str]:
+    """A work's main title and subtitle as keys, with either part possibly empty."""
+    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
+    return title_key(main), title_key(second)
+
+
+def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Drop suggestions for Books the reader already has (pure).
+
+    The prompt asks the model not to name a Book that is already read or
+    queued, but a model's answer is not a guarantee. Matching the answer against
+    the collection here is what makes the promise true: an ISBN names the
+    edition, and the title names the work. A suggestion that names only the main
+    title matches an edition the reader has with a subtitle; a suggestion that
+    names a subtitle matches only that same volume, so the next book in a series
+    is still recommended.
+    """
+    known_isbns: set[str] = set()
+    known_main_titles: set[str] = set()
+    known_subtitles: dict[str, set[str]] = {}
+    for book in storage.get_all_books():
+        isbn = normalize_isbn(str(book.get("isbn13") or ""))
+        if isbn:
+            known_isbns.add(isbn)
+        main, subtitle = _work_keys(book.get("title"), book.get("subtitle"))
+        if not main:
+            continue
+        known_main_titles.add(main)
+        if subtitle:
+            known_subtitles.setdefault(main, set()).add(subtitle)
+
+    kept: List[Dict[str, Any]] = []
+    for recommendation in recommendations:
+        isbn = normalize_isbn(str(recommendation.get("isbn13") or ""))
+        if isbn and isbn in known_isbns:
+            continue
+        main, subtitle = _work_keys(recommendation.get("title"))
+        if subtitle:
+            if subtitle in known_subtitles.get(main, set()):
+                continue
+        elif main in known_main_titles:
+            continue
+        kept.append(recommendation)
+    return kept
+
+
 def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
     """Regenerate and cache AI recommendations.
 
@@ -122,9 +168,16 @@ def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
         logger.warning("LLM returned empty recommendations.")
         return Recommendations([], STATE_FAILED)
 
-    storage.save_recommendations(recs)
-    logger.info(f"Saved {len(recs)} fresh recommendation(s).")
-    return Recommendations(list(recs), STATE_OK)
+    unknown = exclude_known_books(storage, recs)
+    if not unknown:
+        logger.info("Every recommendation was already in the reader's collection.")
+        return Recommendations([], STATE_FAILED)
+    if len(unknown) < len(recs):
+        logger.info(f"Dropped {len(recs) - len(unknown)} recommendation(s) already in the reader's collection.")
+
+    storage.save_recommendations(unknown)
+    logger.info(f"Saved {len(unknown)} fresh recommendation(s).")
+    return Recommendations(list(unknown), STATE_OK)
 
 
 def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
@@ -133,7 +186,9 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
     This is the primary entry point for the Flask route. A stale list that could
     not be refreshed is still shown, because the reasons in it do not expire.
     """
-    cached: List[Dict[str, Any]] = list(storage.get_recommendations())
+    # The collection may have grown since the cache was written: a Book the
+    # reader has since read or queued must not come back from the cache.
+    cached = exclude_known_books(storage, list(storage.get_recommendations()))
     if not _is_cache_stale(cached):
         logger.debug("Returning fresh cached recommendations.")
         return Recommendations(cached, STATE_OK)

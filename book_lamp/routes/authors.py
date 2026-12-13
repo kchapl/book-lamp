@@ -6,22 +6,10 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.services.book_lookup import lookup_books_by_author
 from book_lamp.services.storage_factory import get_storage, is_test_mode
 from book_lamp.utils.authors import matches
-from book_lamp.utils.books import full_title, normalise_provider_title, normalise_title_pair
+from book_lamp.utils.books import normalise_title_pair, title_key
 from book_lamp.utils.publishers import normalize_publisher, publisher_slug
 
 authors_bp = Blueprint("authors", __name__)
-
-
-def _title_key(title: object, subtitle: object = None) -> str:
-    """A Book's whole title as it reads, for comparing a result with a stored Book.
-
-    The stored title keeps the spelling the reader has; the comparison uses the
-    same tidy form the author search returns, so "Dune." and "Dune" are one
-    work and an owned Book does not reappear as unread over a full stop. The
-    subtitle is part of that name, so two editions of different works under one
-    main title do not collapse into one.
-    """
-    return (normalise_provider_title(full_title(str(title or ""), str(subtitle or ""))) or "").lower()
 
 
 def _title_parts(title: object, subtitle: object) -> tuple[str, str]:
@@ -33,7 +21,7 @@ def _title_parts(title: object, subtitle: object) -> tuple[str, str]:
     comparing, or the combined key would never equal the stored main title.
     """
     main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
-    return _title_key(main), _title_key(second)
+    return title_key(main), title_key(second)
 
 
 def _same_work(owned: dict, title: object, subtitle: object) -> bool:
@@ -109,7 +97,7 @@ def api_author_page(author_slug: str):
                     continue
                 if any(_same_work(book, ext_book.get("title"), ext_book.get("subtitle")) for book in author_books):
                     continue
-                norm_title = _title_key(ext_book.get("title"), ext_book.get("subtitle"))
+                norm_title = title_key(ext_book.get("title"), ext_book.get("subtitle"))
                 if norm_title in seen_external_titles:
                     continue
                 ext_book["is_owned"] = False

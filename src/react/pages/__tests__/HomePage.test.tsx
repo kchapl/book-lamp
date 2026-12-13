@@ -1,22 +1,31 @@
 /**
  * What the home page says about recommendations.
  *
- * Each recommendation states its own reason, links only to a Book the collection
- * holds, and the section says which empty it is when there is nothing to show.
+ * Each recommendation states its own reason, can be added to the Reading List,
+ * and the section says which empty it is when there is nothing to show.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HomePage from '../HomePage';
 import { AppContext, type AppContextType } from '../../App';
-import { getRecommendations } from '../../services/api';
+import { createBook, getRecommendations } from '../../services/api';
 
 vi.mock('../../services/api', () => ({
     getRecommendations: vi.fn(),
+    createBook: vi.fn(),
 }));
 
 const recommendations = vi.mocked(getRecommendations);
+const create = vi.mocked(createBook);
+
+const BUTTON_SELECTOR =
+    'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button';
+
+/** The Material Web button whose visible label matches. */
+const addButton = () =>
+    screen.getByText('Add to Reading List').closest(BUTTON_SELECTOR) as HTMLElement;
 
 const renderPage = () =>
     render(
@@ -54,7 +63,6 @@ describe('HomePage recommendations', () => {
                     author: 'Susanna Clarke',
                     isbn13: '9781635575637',
                     justification: 'You rated Jonathan Strange & Mr Norrell five stars.',
-                    book_id: null,
                 },
             ],
         });
@@ -69,7 +77,7 @@ describe('HomePage recommendations', () => {
         ).toBeInTheDocument();
     });
 
-    it('links a suggestion only when its Book is already in the collection', async () => {
+    it('adds a suggestion to the reading list from its card', async () => {
         recommendations.mockResolvedValue({
             state: 'ok',
             recommendations: [
@@ -79,27 +87,52 @@ describe('HomePage recommendations', () => {
                     author: 'Susanna Clarke',
                     isbn13: '9781635575637',
                     justification: 'A house that is not a house.',
-                    book_id: 249,
-                },
-                {
-                    id: 267,
-                    title: 'A Book They Do Not Have',
-                    author: 'Someone Else',
-                    isbn13: '9780306406157',
-                    justification: 'It shares a mood.',
-                    book_id: null,
                 },
             ],
         });
+        create.mockResolvedValue({ id: 249, title: 'Piranesi' });
 
-        const { container } = renderPage();
-
+        renderPage();
         await screen.findByText('Piranesi');
-        const links = Array.from(container.querySelectorAll('a.recommendation-card'));
-        expect(links).toHaveLength(1);
-        expect(links[0].getAttribute('href')).toBe('/books/249');
-        // A suggestion with no Book has no page to send the reader to.
-        expect(container.querySelectorAll('article.recommendation-card')).toHaveLength(1);
+
+        fireEvent.click(addButton());
+
+        await waitFor(() =>
+            expect(create).toHaveBeenCalledWith({
+                title: 'Piranesi',
+                author: 'Susanna Clarke',
+                isbn: '9781635575637',
+            })
+        );
+        expect(await screen.findByText('Added to your reading list.')).toBeInTheDocument();
+        expect(screen.queryByText('Add to Reading List')).not.toBeInTheDocument();
+    });
+
+    it('tells the reader when a suggestion could not be added', async () => {
+        recommendations.mockResolvedValue({
+            state: 'ok',
+            recommendations: [
+                {
+                    id: 266,
+                    title: 'Piranesi',
+                    author: 'Susanna Clarke',
+                    isbn13: '9781635575637',
+                    justification: 'A house that is not a house.',
+                },
+            ],
+        });
+        create.mockRejectedValue(new Error('HTTP 500'));
+
+        renderPage();
+        await screen.findByText('Piranesi');
+
+        fireEvent.click(addButton());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            /could not add “Piranesi” to your Reading List/i
+        );
+        // The card stays, so the reader can try again.
+        expect(screen.getByText('Add to Reading List')).toBeInTheDocument();
     });
 
     it.each([

@@ -105,6 +105,15 @@ def full_title(title: Optional[str], subtitle: Optional[str] = None) -> str:
     return f"{main}: {second}" if main and second else main
 
 
+def title_key(title: object, subtitle: object = None) -> str:
+    """A Book's whole title in the form two records are compared by.
+
+    The same tidy form a provider's answer is read into, so "Dune." and "Dune"
+    name one work. Case and stray whitespace are folded away.
+    """
+    return (normalise_provider_title(full_title(str(title or ""), str(subtitle or ""))) or "").casefold()
+
+
 def normalize_isbn(isbn: str) -> str:
     """Remove hyphens and other non-digit characters from ISBN, preserving final 'X'."""
     if not isbn:
