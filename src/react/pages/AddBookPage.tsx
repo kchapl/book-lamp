@@ -126,16 +126,15 @@ const AddBookPage: React.FC = () => {
     // looking. The form stays out of the way until they ask for it, so nothing
     // fills behind the card and the page never reads as a scan that did nothing.
     const [found, setFound] = useState<FoundBook | null>(null);
-    // Each action reports its own progress. One shared flag made the submit
-    // button read "Adding..." while an ISBN lookup was still running, and made
-    // the card's button read it while the form was saving.
+    // Each action reports its own progress, so a button's label and busy state
+    // change only for the work that button started.
     const [lookingUp, setLookingUp] = useState(false);
     const [addingFound, setAddingFound] = useState(false);
     const [findingIsbn, setFindingIsbn] = useState(false);
     const [saving, setSaving] = useState(false);
     const [showManualEntry, setShowManualEntry] = useState(false);
-    // The manual form's own answers. They used to render in the ISBN section,
-    // above the form the reader was working in.
+    // The manual form's own answers: an error about the form is read with the
+    // form, next to the fields it names.
     const [formError, setFormError] = useState<string | null>(null);
     const [formNotice, setFormNotice] = useState<string | null>(null);
     // The editions a title-and-author search found. More than one means the
@@ -157,10 +156,19 @@ const AddBookPage: React.FC = () => {
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
     const discoverRequest = useRef(0);
     const isbnRef = useRef(isbn);
-    const manualRef = useRef<HTMLDivElement>(null);
+    const manualRef = useRef<HTMLElement>(null);
+    // Bumped by every reveal of the form, so asking for it again while it is
+    // already open still brings it into view.
+    const [revealCount, setRevealCount] = useState(0);
 
     /** The Authors the reader has actually named, in the order they typed them. */
     const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
+
+    /** Open the details form, counting a reveal even when it is already open. */
+    const revealManualEntry = () => {
+        setShowManualEntry(true);
+        setRevealCount((count) => count + 1);
+    };
 
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
     const changeIsbn = (value: string) => {
@@ -176,13 +184,14 @@ const AddBookPage: React.FC = () => {
         }
     }, [searchParams]);
 
-    // The form opens below the search, so bring it into view and put the cursor
-    // in it. A form that opens off-screen reads as a button that did nothing.
+    // The form opens below the search, so each reveal brings it into view and
+    // puts the cursor in it. A form that opens off-screen reads as a button
+    // that did nothing.
     useEffect(() => {
-        if (!showManualEntry) return;
+        if (revealCount === 0) return;
         manualRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
         document.getElementById('title')?.focus();
-    }, [showManualEntry]);
+    }, [revealCount]);
 
     const startScanner = async () => {
         // Ensure scanner element is present; no early exit
@@ -228,6 +237,9 @@ const AddBookPage: React.FC = () => {
     };
 
     const handleLookup = async (isbnToLookup: string) => {
+        // A save in flight owns the page: its answer replaces the form, so a
+        // lookup that answered now would hide the form mid-submit.
+        if (saving) return;
         if (!isbnToLookup.trim()) return;
         
         const cleanIsbn = normalizeIsbn(isbnToLookup);
@@ -299,7 +311,7 @@ const AddBookPage: React.FC = () => {
                           ? 'Found a cover for that ISBN. Fill in the title and author below.'
                           : 'No details found for that ISBN. Fill them in below.'
                 );
-                setShowManualEntry(true);
+                revealManualEntry();
             }
         } catch (err) {
             console.error('Lookup error:', err);
@@ -307,7 +319,7 @@ const AddBookPage: React.FC = () => {
             // the field, so it must not report it or open manual entry for it.
             if (superseded()) return;
             setIsbnNotice('Could not look up that ISBN. Fill the details in below.');
-            setShowManualEntry(true);
+            revealManualEntry();
         } finally {
             setLookingUp(false);
         }
@@ -352,7 +364,7 @@ const AddBookPage: React.FC = () => {
         setYear(found.publication_year ? String(found.publication_year) : '');
         setFormError(null);
         setFormNotice(null);
-        setShowManualEntry(true);
+        revealManualEntry();
         setFound(null);
     };
 
@@ -391,6 +403,7 @@ const AddBookPage: React.FC = () => {
      * submit; submitting with a blank ISBN runs the same search.
      */
     const handleFindIsbn = async () => {
+        if (findingIsbn || saving) return;
         setFormError(null);
         setFormNotice(null);
         setMatches([]);
@@ -507,6 +520,9 @@ const AddBookPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
+        // The button says "Searching..." while the ISBN search runs, and that
+        // search can answer with the ISBN this submit would look for.
+        if (saving || findingIsbn) return;
 
         const names = namedAuthors();
         setFormError(null);
@@ -596,8 +612,8 @@ const AddBookPage: React.FC = () => {
         <div className="add-book-page">
             <h1>Add a Book</h1>
             <p className="page-lead">
-                There are three ways in: look up the ISBN, scan the barcode, or type the
-                details yourself.
+                Look up the ISBN, find the book by title or author, or type the details
+                yourself.
             </p>
 
             <section className="isbn-section" aria-labelledby="isbn-heading">
@@ -620,7 +636,7 @@ const AddBookPage: React.FC = () => {
                     <Button
                         variant="filled"
                         onClick={() => handleLookup(isbn)}
-                        disabled={lookingUp}
+                        disabled={lookingUp || saving}
                         aria-busy={lookingUp}
                     >
                         {lookingUp ? 'Looking up...' : 'Lookup ISBN'}
@@ -629,6 +645,7 @@ const AddBookPage: React.FC = () => {
                         variant="tonal"
                         icon="camera"
                         onClick={scanning ? stopScanner : startScanner}
+                        disabled={saving}
                     >
                         {scanning ? 'Stop Scanner' : 'Scan Barcode'}
                     </Button>
@@ -638,7 +655,7 @@ const AddBookPage: React.FC = () => {
                         aria-controls="manual-entry"
                         onClick={() => {
                             setFound(null);
-                            setShowManualEntry(true);
+                            revealManualEntry();
                         }}
                     >
                         Enter title &amp; author
@@ -912,12 +929,16 @@ const AddBookPage: React.FC = () => {
                             <Button
                                 variant="tonal"
                                 onClick={handleFindIsbn}
-                                disabled={findingIsbn}
+                                disabled={findingIsbn || saving}
                                 aria-busy={findingIsbn}
                             >
                                 {findingIsbn ? 'Searching...' : 'Find ISBN from title & author'}
                             </Button>
-                            <Button type="submit" disabled={saving} aria-busy={saving}>
+                            <Button
+                                type="submit"
+                                disabled={saving || findingIsbn}
+                                aria-busy={saving}
+                            >
                                 {saving ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}
                             </Button>
                         </div>

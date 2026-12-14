@@ -1206,8 +1206,7 @@
     width: 100%;
 }
 
-/* One answer, one place: a message sits under the controls it answers for,
-   rather than at the top of a section the reader has left. */
+/* One answer, one place: a message sits under the controls it answers for. */
 .feedback {
     display: flex;
     flex-direction: column;

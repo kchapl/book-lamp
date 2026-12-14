@@ -1003,3 +1003,141 @@ describe('AddBookPage subjects', () => {
         expect(create).toHaveBeenCalledWith(expect.objectContaining({ isbn: '9781529339604', subjects }));
     });
 });
+
+describe('AddBookPage feedback', () => {
+    const openForm = (container: HTMLElement) =>
+        (container.querySelector('.add-book-form') as HTMLFormElement) ?? null;
+
+    it('reads a form error inside the form, beside the fields it names', async () => {
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+
+        // The error is about the form, so it is announced from the form and not
+        // from the ISBN card above it, which the reader has left.
+        const alert = screen.getByRole('alert');
+        expect(alert).toHaveTextContent(/author is required/i);
+        expect(openForm(container)).toContainElement(alert);
+        expect(container.querySelector('.isbn-section')).not.toContainElement(alert);
+    });
+
+    it('names the field each missing detail belongs to, and focuses it', async () => {
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+        // The cursor lands in the field the message names. Material's field
+        // focuses the input inside its shadow root, which is where the label
+        // the reader sees lives.
+        expect(screen.getByRole('alert')).toHaveTextContent(/a title and an author are required/i);
+        expect((focus.mock.instances.at(-1) as HTMLElement).getAttribute('aria-label')).toMatch(
+            /title/i
+        );
+
+        typeInto('title', 'Emma');
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(/an author is required/i);
+        expect((focus.mock.instances.at(-1) as HTMLElement).getAttribute('aria-label')).toMatch(
+            /author/i
+        );
+
+        focus.mockRestore();
+    });
+
+    it("shows an ISBN lookup on the ISBN button, not on the form's buttons", async () => {
+        let answer: ((book: Book | null) => void) | null = null;
+        lookup.mockImplementation(
+            () => new Promise<Book | null>((resolve) => {
+                answer = resolve;
+            })
+        );
+
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('isbn', '9780141439600');
+
+        await act(async () => {
+            fireEvent.click(button(/lookup isbn/i));
+        });
+
+        // Only the button that started the work changes its label: the form's
+        // buttons still name their own actions.
+        expect(screen.getByText('Add Book')).toBeInTheDocument();
+        expect(screen.getByText(/find isbn from title & author/i)).toBeInTheDocument();
+
+        await act(async () => {
+            answer?.(null);
+        });
+    });
+
+    it('does not submit while the title-and-author search is still running', async () => {
+        findMatches.mockImplementation(() => new Promise<BookMatch[]>(() => {}));
+
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+
+        await act(async () => {
+            fireEvent.click(button(/find isbn from title & author/i));
+        });
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+
+        expect(create).not.toHaveBeenCalled();
+        expect(findMatches).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not look up an ISBN while a save is running', async () => {
+        create.mockImplementation(() => new Promise<Book>(() => {}));
+
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        typeInto('isbn', '9780141439600');
+
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+        expect(screen.getByText('Adding...')).toBeInTheDocument();
+
+        // A lookup that answered now would replace the form with its card.
+        await act(async () => {
+            fireEvent.click(button(/lookup isbn/i));
+        });
+        expect(lookup).not.toHaveBeenCalled();
+    });
+
+    it('brings the form into view again when it is already open', async () => {
+        const scroll = vi.fn();
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = scroll;
+
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        expect(scroll).toHaveBeenCalledTimes(1);
+
+        // A lookup with no answer asks for the form again while it is open.
+        lookup.mockRejectedValue(new Error('providers are down'));
+        typeInto('isbn', '9780141439600');
+        fireEvent.click(button(/lookup isbn/i));
+
+        await waitFor(() =>
+            expect(screen.getByText(/could not look up that isbn/i)).toBeInTheDocument()
+        );
+        expect(scroll).toHaveBeenCalledTimes(2);
+
+        Element.prototype.scrollIntoView = original;
+    });
+});
