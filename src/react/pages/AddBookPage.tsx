@@ -164,12 +164,21 @@ const AddBookPage: React.FC = () => {
     // Bumped by every reveal of the form, so asking for it again while it is
     // already open still brings it into view.
     const [revealCount, setRevealCount] = useState(0);
+    // Whether the reveal that just happened should also move the cursor.
+    const revealFocus = useRef(false);
 
     /** The Authors the reader has actually named, in the order they typed them. */
     const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
 
-    /** Open the details form, counting a reveal even when it is already open. */
-    const revealManualEntry = () => {
+    /**
+     * Open the details form, counting a reveal even when it is already open.
+     *
+     * `focusTitle` is for a reveal the reader asked for. A reveal that follows
+     * an answer only brings the form into view: by then the reader may be typing
+     * in another field, and moving the cursor would take their keystrokes.
+     */
+    const revealManualEntry = (focusTitle = false) => {
+        revealFocus.current = focusTitle;
         setShowManualEntry(true);
         setRevealCount((count) => count + 1);
     };
@@ -201,7 +210,7 @@ const AddBookPage: React.FC = () => {
     useEffect(() => {
         if (revealCount === 0) return;
         manualRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-        document.getElementById('title')?.focus();
+        if (revealFocus.current) document.getElementById('title')?.focus();
     }, [revealCount]);
 
     const startScanner = async () => {
@@ -383,7 +392,7 @@ const AddBookPage: React.FC = () => {
         setYear(found.publication_year ? String(found.publication_year) : '');
         setFormError(null);
         setFormNotice(null);
-        revealManualEntry();
+        revealManualEntry(true);
         setFound(null);
     };
 
@@ -413,6 +422,9 @@ const AddBookPage: React.FC = () => {
         if (match.publication_year) setYear(String(match.publication_year));
         setMatches([]);
         setFormError(null);
+        // The match states a new ISBN, so a complaint about the old one is done.
+        setIsbnError(null);
+        setIsbnNotice(null);
         setFormNotice(`Matched “${match.title}”. The ISBN is filled in.`);
     };
 
@@ -655,7 +667,7 @@ const AddBookPage: React.FC = () => {
                     <Button
                         variant="filled"
                         onClick={() => handleLookup(isbn)}
-                        disabled={lookingUp || saving || findingIsbn}
+                        disabled={lookingUp || saving || findingIsbn || addingFound}
                         aria-busy={lookingUp}
                     >
                         {lookingUp ? 'Looking up...' : 'Lookup ISBN'}
@@ -676,7 +688,7 @@ const AddBookPage: React.FC = () => {
                         aria-controls="manual-entry"
                         onClick={() => {
                             setFound(null);
-                            revealManualEntry();
+                            revealManualEntry(true);
                         }}
                     >
                         Enter title &amp; author

@@ -1224,6 +1224,47 @@ describe('AddBookPage feedback', () => {
         expect(screen.queryByText(/stop scanner/i)).toBeNull();
     });
 
+    it('clears an ISBN complaint the matched edition settles', async () => {
+        findMatches.mockResolvedValue([
+            { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },
+        ]);
+
+        renderPage();
+        typeInto('isbn', '123');
+        fireEvent.click(button(/lookup isbn/i));
+        expect(screen.getByText(/valid 10 or 13 digit isbn/i)).toBeInTheDocument();
+
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        fireEvent.click(button(/find isbn from title & author/i));
+
+        await waitFor(() => expect(field('isbn')?.value).toBe('9780141439600'));
+        // The ISBN it complained about has been replaced by a good one.
+        expect(screen.queryByText(/valid 10 or 13 digit isbn/i)).toBeNull();
+    });
+
+    it('leaves the cursor where the reader put it when an answer opens the form', async () => {
+        lookup.mockRejectedValue(new Error('providers are down'));
+
+        const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        focus.mockClear();
+
+        // The reader is part-way through the publisher when the lookup fails.
+        typeInto('publisher', 'Penguin');
+        typeInto('isbn', '9780141439600');
+        fireEvent.click(button(/lookup isbn/i));
+
+        await waitFor(() =>
+            expect(screen.getByText(/could not look up that isbn/i)).toBeInTheDocument()
+        );
+        expect(focus).not.toHaveBeenCalled();
+
+        focus.mockRestore();
+    });
+
     it('brings the form into view again when it is already open', async () => {
         const scroll = vi.fn();
         const original = Element.prototype.scrollIntoView;
