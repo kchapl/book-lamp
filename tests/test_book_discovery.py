@@ -397,7 +397,7 @@ def test_a_failed_title_search_is_not_reported_as_no_matches(monkeypatch):
 
     A book title asked of the author search matches no author, so it answers
     empty while the title searches are down. Reading that as "nothing matched"
-    told the reader a Book no provider carried — the report in #431.
+    would tell the reader a Book no provider carries.
     """
 
     def down(*args, **kwargs):
