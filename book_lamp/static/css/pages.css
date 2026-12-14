@@ -394,8 +394,14 @@
    ADD A BOOK — find a Book the reader does not have yet
    ============================================================================= */
 
+/* The search is a card, like the ISBN step and the details form, so the three
+   steps share one set of edges. */
 .discover-section {
-    margin-bottom: var(--bl-space-6);
+    padding: var(--bl-space-5);
+    background-color: var(--md-sys-color-surface-container-low);
+    border: 1px solid var(--md-sys-color-outline-variant);
+    border-radius: var(--md-sys-shape-corner-large);
+    margin-bottom: var(--bl-space-5);
 }
 
 .discover-form {
