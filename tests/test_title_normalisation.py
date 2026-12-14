@@ -5,6 +5,8 @@ ends the title, and casing when the provider supplied none of its own. No word
 is ever added, and a title the reader typed is not touched.
 """
 
+import json
+
 import pytest
 
 import book_lamp.services.book_lookup as lookup_module
@@ -18,6 +20,12 @@ class _Response:
         self._payload = payload
 
     def raise_for_status(self) -> None:
+        pass
+
+    def iter_content(self, chunk_size: int = 1):
+        yield json.dumps(self._payload).encode()
+
+    def close(self) -> None:
         pass
 
     def json(self) -> dict:

@@ -3,6 +3,8 @@
 External providers are stubbed throughout: the suite never calls them.
 """
 
+import json
+
 import pytest
 import requests
 
@@ -89,6 +91,12 @@ class _Response:
     def raise_for_status(self) -> None:
         if self.status_code >= 400:
             raise requests.HTTPError(f"HTTP {self.status_code}")
+
+    def iter_content(self, chunk_size: int = 1):
+        yield json.dumps(self._payload).encode()
+
+    def close(self) -> None:
+        pass
 
     def json(self) -> dict:
         return self._payload
@@ -474,6 +482,58 @@ def test_a_provider_that_outlasts_the_search_budget_is_not_asked_again(monkeypat
 
     assert pauses == []
     assert len(session._responses) == 2
+
+
+def test_a_trickling_answer_meets_the_search_deadline(monkeypatch):
+    """A body that never pauses long enough to time out is still cut off.
+
+    The read timeout only measures one wait, so a provider sending a byte just
+    often enough would never trip it. The deadline is counted on every chunk.
+    """
+    now = [1000.0]
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
+
+    class _Trickle:
+        status_code = 200
+
+        def iter_content(self, chunk_size: int = 1):
+            while True:
+                now[0] += 0.5
+                yield b" "
+
+        def close(self) -> None:
+            pass
+
+    class _TricklingSession:
+        def get(self, *args, **kwargs):
+            return _Trickle()
+
+    with pytest.raises(requests.Timeout):
+        lookup_module._get_with_retry(_TricklingSession(), "https://example.test", deadline=1000.2)
+
+
+def test_an_answer_inside_the_deadline_is_read_in_full(monkeypatch):
+    """Every chunk read under the deadline becomes the content .json() reads."""
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
+    body = json.dumps({"docs": [{"title": "Dune"}]}).encode()
+
+    class _Streamed:
+        status_code = 200
+
+        def iter_content(self, chunk_size: int = 1):
+            yield body[:10]
+            yield body[10:]
+
+        def close(self) -> None:
+            pass
+
+    class _StreamedSession:
+        def get(self, *args, **kwargs):
+            return _Streamed()
+
+    response = lookup_module._get_with_retry(_StreamedSession(), "https://example.test", deadline=1005.0)
+
+    assert response._content == body
 
 
 def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):

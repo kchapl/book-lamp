@@ -109,6 +109,27 @@ def _redact_api_key(message: str) -> str:
     return message
 
 
+def _read_body_before_deadline(response: requests.Response, deadline: float) -> requests.Response:
+    """Read a streamed answer, and give up when the search deadline passes.
+
+    ``timeout`` bounds how long one read may wait, not the whole body: a
+    provider that sends a byte just often enough never times out, and the
+    request then runs on past the time the worker waiting for it allows.
+    Counting the deadline on every chunk is what keeps a slow answer inside
+    the budget.
+    """
+    chunks: List[bytes] = []
+    for chunk in response.iter_content(chunk_size=8192):
+        if time.monotonic() > deadline:
+            response.close()
+            raise requests.Timeout("book search budget exhausted")
+        chunks.append(chunk)
+    # The body counted above is this answer; .json() reads what was counted.
+    response._content = b"".join(chunks)  # type: ignore[attr-defined]
+    response._content_consumed = True  # type: ignore[attr-defined]
+    return response
+
+
 def _get_with_retry(
     session: requests.Session,
     url: str,
@@ -137,7 +158,9 @@ def _get_with_retry(
             raise error
         attempt_timeout = timeout if remaining is None else min(timeout, remaining)
         try:
-            response = session.get(url, params=params, timeout=attempt_timeout)
+            # With a deadline the body is streamed, so the time it takes to
+            # arrive can be counted below rather than left to the read timeout.
+            response = session.get(url, params=params, timeout=attempt_timeout, stream=deadline is not None)
         except requests.RequestException as e:
             error = e
         else:
@@ -146,8 +169,11 @@ def _get_with_retry(
                     # requests' own error repeats the full URL, which carries a
                     # configured Google Books key; the status is enough.
                     raise requests.HTTPError(f"HTTP {response.status_code}")
-                return response
+                if deadline is None:
+                    return response
+                return _read_body_before_deadline(response, deadline)
             error = requests.HTTPError(f"HTTP {response.status_code}")
+            response.close()
 
         attempt += 1
         if attempt >= SEARCH_ATTEMPTS:
