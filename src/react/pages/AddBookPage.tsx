@@ -664,7 +664,9 @@ const AddBookPage: React.FC = () => {
                         variant="tonal"
                         icon="camera"
                         onClick={scanning ? stopScanner : startScanner}
-                        disabled={saving || findingIsbn}
+                        // Stopping the camera is always available: a request in
+                        // flight must not leave it running with no way to stop it.
+                        disabled={!scanning && (saving || findingIsbn || lookingUp)}
                     >
                         {scanning ? 'Stop Scanner' : 'Scan Barcode'}
                     </Button>
@@ -732,7 +734,11 @@ const AddBookPage: React.FC = () => {
                             >
                                 {addingFound ? 'Adding...' : 'Add this book'}
                             </Button>
-                            <Button variant="text" onClick={handleEditFound}>
+                            <Button
+                                variant="text"
+                                onClick={handleEditFound}
+                                disabled={addingFound}
+                            >
                                 Edit details
                             </Button>
                         </div>
@@ -950,7 +956,7 @@ const AddBookPage: React.FC = () => {
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={saving || findingIsbn || lookingUp}
+                                disabled={saving || findingIsbn || lookingUp || addingFound}
                                 aria-busy={saving}
                             >
                                 {saving ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}

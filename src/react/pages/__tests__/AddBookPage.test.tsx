@@ -1171,6 +1171,59 @@ describe('AddBookPage feedback', () => {
         expect(lookup).not.toHaveBeenCalled();
     });
 
+    it('keeps Edit details out of reach while the found book is being added', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+        });
+        create.mockImplementation(() => new Promise<Book>(() => {}));
+
+        const { container } = renderPage();
+        await doLookup('9780143127741');
+        fireEvent.click(await screen.findByText(/add this book/i));
+        await waitFor(() => expect(screen.getByText('Adding...')).toBeInTheDocument());
+
+        // The card is being added as it stands; opening the form now would
+        // edit fields the save has already sent.
+        fireEvent.click(screen.getByText(/edit details/i));
+        expect(container.querySelector('.add-book-form')).toBeNull();
+    });
+
+    it('keeps Stop Scanner available while a request runs', async () => {
+        findMatches.mockImplementation(() => new Promise<BookMatch[]>(() => {}));
+
+        renderPage();
+        fireEvent.click(button(/scan barcode/i));
+        await waitFor(() => expect(screen.getByText(/stop scanner/i)).toBeInTheDocument());
+
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        await act(async () => {
+            fireEvent.click(button(/find isbn from title & author/i));
+        });
+
+        // The camera is still on, so the reader can still turn it off.
+        fireEvent.click(button(/stop scanner/i));
+        await waitFor(() => expect(screen.getByText(/scan barcode/i)).toBeInTheDocument());
+    });
+
+    it('does not start the camera while an ISBN lookup is running', async () => {
+        lookup.mockImplementation(() => new Promise<Book | null>(() => {}));
+
+        renderPage();
+        typeInto('isbn', '9780141439600');
+        await act(async () => {
+            fireEvent.click(button(/lookup isbn/i));
+        });
+
+        // A scan now would be discarded with the camera left on for nothing.
+        fireEvent.click(button(/scan barcode/i));
+        expect(screen.queryByText(/stop scanner/i)).toBeNull();
+    });
+
     it('brings the form into view again when it is already open', async () => {
         const scroll = vi.fn();
         const original = Element.prototype.scrollIntoView;
