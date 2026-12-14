@@ -1069,10 +1069,16 @@ describe('AddBookPage feedback', () => {
             fireEvent.click(button(/lookup isbn/i));
         });
 
+        // A custom element takes the ARIA value as a string: a boolean lands as
+        // an empty attribute, which is not a valid busy state.
+        expect(button(/looking up/i)).toHaveAttribute('aria-busy', 'true');
         // Only the button that started the work changes its label: the form's
         // buttons still name their own actions.
         expect(screen.getByText('Add Book')).toBeInTheDocument();
         expect(screen.getByText(/find isbn from title & author/i)).toBeInTheDocument();
+        expect(screen.getByText('Add Book').closest(BUTTON_SELECTOR)).not.toHaveAttribute(
+            'aria-busy'
+        );
 
         await act(async () => {
             answer?.(null);

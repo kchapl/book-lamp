@@ -673,7 +673,7 @@ const AddBookPage: React.FC = () => {
                         variant="filled"
                         onClick={() => handleLookup(isbn)}
                         disabled={lookingUp || saving || findingIsbn || addingFound}
-                        aria-busy={lookingUp}
+                        aria-busy={lookingUp ? 'true' : undefined}
                     >
                         {lookingUp ? 'Looking up...' : 'Lookup ISBN'}
                     </Button>
@@ -747,7 +747,7 @@ const AddBookPage: React.FC = () => {
                                 variant="filled"
                                 onClick={handleAddFound}
                                 disabled={addingFound}
-                                aria-busy={addingFound}
+                                aria-busy={addingFound ? 'true' : undefined}
                             >
                                 {addingFound ? 'Adding...' : 'Add this book'}
                             </Button>
@@ -967,14 +967,14 @@ const AddBookPage: React.FC = () => {
                                 variant="tonal"
                                 onClick={handleFindIsbn}
                                 disabled={findingIsbn || saving || lookingUp}
-                                aria-busy={findingIsbn}
+                                aria-busy={findingIsbn ? 'true' : undefined}
                             >
                                 {findingIsbn ? 'Searching...' : 'Find ISBN from title & author'}
                             </Button>
                             <Button
                                 type="submit"
                                 disabled={saving || findingIsbn || lookingUp || addingFound}
-                                aria-busy={saving}
+                                aria-busy={saving ? 'true' : undefined}
                             >
                                 {saving ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}
                             </Button>
