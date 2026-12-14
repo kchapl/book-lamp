@@ -1119,11 +1119,55 @@ describe('AddBookPage feedback', () => {
         });
         await waitFor(() => expect(screen.getByText('Adding...')).toBeInTheDocument());
 
-        // A lookup that answered now would replace the form with its card.
+        // A scan during a save is ignored whole. Taking only its ISBN would
+        // leave this book's details under the scanned book's number.
         await act(async () => {
-            scanner.decode?.('9780141439600');
+            scanner.decode?.('9780306406157');
         });
         scanner.decode = null;
+        expect(lookup).not.toHaveBeenCalled();
+        expect(field('isbn')?.value).toBe('9780141439600');
+    });
+
+    it('does not submit while an ISBN lookup is running', async () => {
+        lookup.mockImplementation(() => new Promise<Book | null>(() => {}));
+
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        typeInto('isbn', '9780141439600');
+
+        await act(async () => {
+            fireEvent.click(button(/lookup isbn/i));
+        });
+        // The lookup is still deciding what this ISBN states, so a save now
+        // would pair the typed details with an ISBN that answers for another book.
+        await act(async () => {
+            fireEvent.submit(openForm(container) as HTMLFormElement);
+        });
+
+        expect(create).not.toHaveBeenCalled();
+    });
+
+    it('does not look up an ISBN while the title-and-author search is running', async () => {
+        findMatches.mockImplementation(() => new Promise<BookMatch[]>(() => {}));
+
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+
+        await act(async () => {
+            fireEvent.click(button(/find isbn from title & author/i));
+        });
+        // The search can answer with an ISBN of its own, so a lookup that
+        // painted first would have its card overwritten by the search.
+        typeInto('isbn', '9780306406157');
+        await act(async () => {
+            fireEvent.click(button(/lookup isbn/i));
+        });
+
         expect(lookup).not.toHaveBeenCalled();
     });
 

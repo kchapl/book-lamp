@@ -156,9 +156,10 @@ const AddBookPage: React.FC = () => {
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
     const discoverRequest = useRef(0);
     const isbnRef = useRef(isbn);
-    // The scanner holds the callback it was started with, so a lookup it
-    // delivers reads this ref rather than a `saving` value from that render.
-    const savingRef = useRef(false);
+    // One action owns the page at a time. The scanner and a pending request hold
+    // the callbacks they started with, so they read this ref rather than a
+    // value from the render that began them.
+    const busyRef = useRef(false);
     const manualRef = useRef<HTMLElement>(null);
     // Bumped by every reveal of the form, so asking for it again while it is
     // already open still brings it into view.
@@ -171,6 +172,13 @@ const AddBookPage: React.FC = () => {
     const revealManualEntry = () => {
         setShowManualEntry(true);
         setRevealCount((count) => count + 1);
+    };
+
+    /** Claim the page for one action; a second action waits until it is done. */
+    const claimPage = () => {
+        if (busyRef.current) return false;
+        busyRef.current = true;
+        return true;
     };
 
     /** Set the ISBN, keeping the latest one for lookups that answer in flight. */
@@ -214,6 +222,13 @@ const AddBookPage: React.FC = () => {
                     qrbox: { width: 250, height: 150 }
                 },
                 (decodedText) => {
+                    // A scan is a lookup of a new ISBN, so a busy page ignores it
+                    // whole: changing the ISBN alone would leave a card or a save
+                    // for one book carrying another book's number.
+                    if (busyRef.current) {
+                        stopScanner();
+                        return;
+                    }
                     changeIsbn(decodedText);
                     handleLookup(decodedText);
                     stopScanner();
@@ -240,9 +255,6 @@ const AddBookPage: React.FC = () => {
     };
 
     const handleLookup = async (isbnToLookup: string) => {
-        // A save in flight owns the page: its answer replaces the form, so a
-        // lookup that answered now would hide the form mid-submit.
-        if (savingRef.current || saving) return;
         if (!isbnToLookup.trim()) return;
         
         const cleanIsbn = normalizeIsbn(isbnToLookup);
@@ -254,6 +266,7 @@ const AddBookPage: React.FC = () => {
             return;
         }
 
+        if (!claimPage()) return;
         setLookingUp(true);
         setIsbnError(null);
         setIsbnNotice(null);
@@ -325,12 +338,14 @@ const AddBookPage: React.FC = () => {
             revealManualEntry();
         } finally {
             setLookingUp(false);
+            busyRef.current = false;
         }
     };
 
     /** Add the Book exactly as the card states it, and open it. */
     const handleAddFound = async () => {
         if (!found) return;
+        if (!claimPage()) return;
         setAddingFound(true);
         setIsbnError(null);
 
@@ -352,6 +367,7 @@ const AddBookPage: React.FC = () => {
             setIsbnError('Failed to add that book. Edit the details and try again.');
         } finally {
             setAddingFound(false);
+            busyRef.current = false;
         }
     };
 
@@ -407,7 +423,6 @@ const AddBookPage: React.FC = () => {
      * submit; submitting with a blank ISBN runs the same search.
      */
     const handleFindIsbn = async () => {
-        if (findingIsbn || saving) return;
         setFormError(null);
         setFormNotice(null);
         setMatches([]);
@@ -417,6 +432,7 @@ const AddBookPage: React.FC = () => {
             return;
         }
 
+        if (!claimPage()) return;
         setFindingIsbn(true);
 
         try {
@@ -434,6 +450,7 @@ const AddBookPage: React.FC = () => {
             setFormError('Could not search by title and author. Type the ISBN instead.');
         } finally {
             setFindingIsbn(false);
+            busyRef.current = false;
         }
     };
 
@@ -523,9 +540,6 @@ const AddBookPage: React.FC = () => {
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        // The button says "Searching..." while the ISBN search runs, and that
-        // search can answer with the ISBN this submit would look for.
-        if (saving || findingIsbn) return;
 
         const names = namedAuthors();
         setFormError(null);
@@ -544,7 +558,7 @@ const AddBookPage: React.FC = () => {
             return;
         }
 
-        savingRef.current = true;
+        if (!claimPage()) return;
         setSaving(true);
 
         try {
@@ -608,8 +622,8 @@ const AddBookPage: React.FC = () => {
             console.error('Failed to create book:', err);
             setFormError('Failed to create book');
         } finally {
-            savingRef.current = false;
             setSaving(false);
+            busyRef.current = false;
         }
     };
 
@@ -641,7 +655,7 @@ const AddBookPage: React.FC = () => {
                     <Button
                         variant="filled"
                         onClick={() => handleLookup(isbn)}
-                        disabled={lookingUp || saving}
+                        disabled={lookingUp || saving || findingIsbn}
                         aria-busy={lookingUp}
                     >
                         {lookingUp ? 'Looking up...' : 'Lookup ISBN'}
@@ -650,7 +664,7 @@ const AddBookPage: React.FC = () => {
                         variant="tonal"
                         icon="camera"
                         onClick={scanning ? stopScanner : startScanner}
-                        disabled={saving}
+                        disabled={saving || findingIsbn}
                     >
                         {scanning ? 'Stop Scanner' : 'Scan Barcode'}
                     </Button>
@@ -929,14 +943,14 @@ const AddBookPage: React.FC = () => {
                             <Button
                                 variant="tonal"
                                 onClick={handleFindIsbn}
-                                disabled={findingIsbn || saving}
+                                disabled={findingIsbn || saving || lookingUp}
                                 aria-busy={findingIsbn}
                             >
                                 {findingIsbn ? 'Searching...' : 'Find ISBN from title & author'}
                             </Button>
                             <Button
                                 type="submit"
-                                disabled={saving || findingIsbn}
+                                disabled={saving || findingIsbn || lookingUp}
                                 aria-busy={saving}
                             >
                                 {saving ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}
