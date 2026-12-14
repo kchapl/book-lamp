@@ -1377,7 +1377,8 @@ describe('AddBookPage feedback', () => {
         await waitFor(() =>
             expect(screen.getByText(/could not look up that isbn/i)).toBeInTheDocument()
         );
-        expect(scroll).toHaveBeenCalledTimes(2);
+        // The scroll waits for the page to settle, so it can land a tick later.
+        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
 
         Element.prototype.scrollIntoView = original;
     });
