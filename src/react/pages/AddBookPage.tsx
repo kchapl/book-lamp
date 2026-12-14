@@ -279,6 +279,10 @@ const AddBookPage: React.FC = () => {
         setLookingUp(true);
         setIsbnError(null);
         setIsbnNotice(null);
+        // The form's last answer was about the book the reader has moved on
+        // from, so it goes with the ISBN they replaced.
+        setFormError(null);
+        setFormNotice(null);
         // An earlier answer is about an ISBN the reader has finished with.
         setFound(null);
 
@@ -689,7 +693,7 @@ const AddBookPage: React.FC = () => {
                     </Button>
                     <Button
                         variant="text"
-                        aria-expanded={manualEntryOpen}
+                        aria-expanded={manualEntryOpen ? 'true' : 'false'}
                         aria-controls="manual-entry"
                         onClick={() => {
                             setFound(null);

@@ -1251,6 +1251,27 @@ describe('AddBookPage feedback', () => {
         expect(button(/enter title & author/i).getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('clears an earlier match message when a new ISBN lookup starts', async () => {
+        findMatches.mockResolvedValue([
+            { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },
+        ]);
+        lookup.mockResolvedValue(null);
+
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        fireEvent.click(button(/find isbn from title & author/i));
+        await screen.findByText(/matched/i);
+
+        // The next lookup is about another ISBN, so the old match is done.
+        typeInto('isbn', '9780306406157');
+        fireEvent.click(button(/lookup isbn/i));
+
+        await waitFor(() => expect(screen.getByText(/no details found/i)).toBeInTheDocument());
+        expect(screen.queryByText(/matched/i)).toBeNull();
+    });
+
     it('clears an ISBN complaint the matched edition settles', async () => {
         findMatches.mockResolvedValue([
             { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },
