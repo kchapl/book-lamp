@@ -77,6 +77,11 @@ def _get_session() -> requests.Session:
     return _session
 
 
+def _google_books_key() -> str:
+    """The configured Google Books key, or an empty string when none is set."""
+    return (os.environ.get("GOOGLE_BOOKS_API_KEY") or "").strip()
+
+
 def _google_books_params(**params: str) -> Dict[str, str]:
     """Google Books' query parameters, carrying the API key when one is set.
 
@@ -85,7 +90,7 @@ def _google_books_params(**params: str) -> Dict[str, str]:
     the search has its own. A deployment that never configured a key must keep
     searching, so a missing key is no error.
     """
-    key = (os.environ.get("GOOGLE_BOOKS_API_KEY") or "").strip()
+    key = _google_books_key()
     if key:
         params["key"] = key
     return params
@@ -98,7 +103,7 @@ def _redact_api_key(message: str) -> str:
     and Google Books' URL carries the key as a query parameter. Debug logs must
     not keep it.
     """
-    key = (os.environ.get("GOOGLE_BOOKS_API_KEY") or "").strip()
+    key = _google_books_key()
     if key:
         return message.replace(key, "[redacted]")
     return message

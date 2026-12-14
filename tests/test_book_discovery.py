@@ -570,18 +570,26 @@ def test_google_books_works_without_an_api_key(monkeypatch):
     assert "key" not in session.requests[-1]
 
 
-def test_an_http_error_does_not_repeat_the_request_url(monkeypatch):
-    """requests' message carries the keyed URL, so only the status is raised."""
+def test_an_http_error_carries_only_the_status(monkeypatch):
+    """requests' own message repeats the keyed URL, so only the status is raised.
 
-    class _UrlResponse(_Response):
+    The response below raises the way requests does, with the URL in the message.
+    An error that says just "HTTP 429" proves the retry helper built it from the
+    status instead of calling ``raise_for_status``.
+    """
+
+    class _KeyedResponse(_Response):
         url = "https://www.googleapis.com/books/v1/volumes?q=Dune&key=test-key"
 
-    session = _Session(_UrlResponse({"error": "rate limited"}, status=429))
+        def raise_for_status(self) -> None:
+            raise requests.HTTPError(f"429 Client Error for url: {self.url}")
+
+    session = _Session(_KeyedResponse({"error": "rate limited"}, status=429))
 
     with pytest.raises(requests.HTTPError) as error:
         lookup_module._get_with_retry(session, "https://example.test")
 
-    assert "test-key" not in str(error.value)
+    assert str(error.value) == "HTTP 429"
 
 
 def test_a_google_books_failure_does_not_log_the_api_key(monkeypatch, caplog):
