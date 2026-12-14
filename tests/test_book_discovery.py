@@ -513,7 +513,7 @@ def test_a_trickling_answer_meets_the_search_deadline(monkeypatch):
 
 
 def test_an_answer_inside_the_deadline_is_read_in_full(monkeypatch):
-    """Every chunk read under the deadline becomes the content .json() reads."""
+    """Every chunk read under the deadline is the JSON the caller gets."""
     monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
     body = json.dumps({"docs": [{"title": "Dune"}]}).encode()
 
@@ -533,7 +533,46 @@ def test_an_answer_inside_the_deadline_is_read_in_full(monkeypatch):
 
     response = lookup_module._get_with_retry(_StreamedSession(), "https://example.test", deadline=1005.0)
 
-    assert response._content == body
+    assert response.json() == {"docs": [{"title": "Dune"}]}
+
+
+def test_a_deadline_keeps_one_attempt_inside_the_budget(monkeypatch):
+    """requests times the connect and each read apart, so each gets half."""
+    seen = {}
+
+    class _Recording:
+        def get(self, url, params=None, timeout=None, stream=False):
+            seen["timeout"] = timeout
+            seen["stream"] = stream
+            return _Response({"items": []})
+
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
+    lookup_module._get_with_retry(_Recording(), "https://example.test", deadline=1005.0)
+
+    assert seen["timeout"] == 2.5
+    assert seen["stream"] is True
+
+
+def test_a_refused_answer_gives_its_connection_back(monkeypatch):
+    """A streamed refusal is closed before its status is raised."""
+    closed = []
+
+    class _Refused:
+        status_code = 429
+
+        def close(self) -> None:
+            closed.append(True)
+
+    class _Refusing:
+        def get(self, *args, **kwargs):
+            return _Refused()
+
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
+
+    with pytest.raises(requests.HTTPError):
+        lookup_module._get_with_retry(_Refusing(), "https://example.test", deadline=1005.0)
+
+    assert closed == [True]
 
 
 def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):

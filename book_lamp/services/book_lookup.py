@@ -1,9 +1,10 @@
 import html
+import json
 import logging
 import os
 import re
 import time
-from typing import Any, Callable, Collection, Dict, List, Optional
+from typing import Any, Callable, Collection, Dict, List, Optional, Union
 
 import requests
 
@@ -109,7 +110,23 @@ def _redact_api_key(message: str) -> str:
     return message
 
 
-def _read_body_before_deadline(response: requests.Response, deadline: float) -> requests.Response:
+class _Answer:
+    """A provider's answer, with its body read inside the search budget.
+
+    ``requests.Response`` keeps the body in private attributes, and setting
+    those would tie this code to one requests version. The bytes read are kept
+    here instead, and parsed when the caller asks for them.
+    """
+
+    def __init__(self, status_code: int, body: bytes) -> None:
+        self.status_code = status_code
+        self._body = body
+
+    def json(self) -> Any:
+        return json.loads(self._body)
+
+
+def _read_answer_before_deadline(response: requests.Response, deadline: float) -> _Answer:
     """Read a streamed answer, and give up when the search deadline passes.
 
     ``timeout`` bounds how long one read may wait, not the whole body: a
@@ -124,10 +141,7 @@ def _read_body_before_deadline(response: requests.Response, deadline: float) -> 
             response.close()
             raise requests.Timeout("book search budget exhausted")
         chunks.append(chunk)
-    # The body counted above is this answer; .json() reads what was counted.
-    response._content = b"".join(chunks)  # type: ignore[attr-defined]
-    response._content_consumed = True  # type: ignore[attr-defined]
-    return response
+    return _Answer(response.status_code, b"".join(chunks))
 
 
 def _get_with_retry(
@@ -137,7 +151,7 @@ def _get_with_retry(
     params: Optional[Dict[str, str]] = None,
     timeout: float = 10,
     deadline: Optional[float] = None,
-) -> requests.Response:
+) -> Union[requests.Response, _Answer]:
     """GET a provider URL, retrying the failures that might pass next time.
 
     A 5xx or a connection that dropped is transient, so the request is tried
@@ -156,11 +170,13 @@ def _get_with_retry(
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             raise error
-        attempt_timeout = timeout if remaining is None else min(timeout, remaining)
+        # requests times the connect and each read separately, so half of what
+        # is left for each keeps one attempt inside the deadline. The body is
+        # counted chunk by chunk below for the same reason.
+        attempt_timeout = timeout if remaining is None else min(timeout, remaining / 2)
+        streamed = deadline is not None
         try:
-            # With a deadline the body is streamed, so the time it takes to
-            # arrive can be counted below rather than left to the read timeout.
-            response = session.get(url, params=params, timeout=attempt_timeout, stream=deadline is not None)
+            response = session.get(url, params=params, timeout=attempt_timeout, stream=streamed)
         except requests.RequestException as e:
             error = e
         else:
@@ -168,10 +184,14 @@ def _get_with_retry(
                 if response.status_code >= 400:
                     # requests' own error repeats the full URL, which carries a
                     # configured Google Books key; the status is enough.
+                    if streamed:
+                        # A streamed answer that is not read holds its
+                        # connection until the garbage collector gets it.
+                        response.close()
                     raise requests.HTTPError(f"HTTP {response.status_code}")
                 if deadline is None:
                     return response
-                return _read_body_before_deadline(response, deadline)
+                return _read_answer_before_deadline(response, deadline)
             error = requests.HTTPError(f"HTTP {response.status_code}")
             response.close()
 
