@@ -156,6 +156,9 @@ const AddBookPage: React.FC = () => {
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
     const discoverRequest = useRef(0);
     const isbnRef = useRef(isbn);
+    // The scanner holds the callback it was started with, so a lookup it
+    // delivers reads this ref rather than a `saving` value from that render.
+    const savingRef = useRef(false);
     const manualRef = useRef<HTMLElement>(null);
     // Bumped by every reveal of the form, so asking for it again while it is
     // already open still brings it into view.
@@ -239,7 +242,7 @@ const AddBookPage: React.FC = () => {
     const handleLookup = async (isbnToLookup: string) => {
         // A save in flight owns the page: its answer replaces the form, so a
         // lookup that answered now would hide the form mid-submit.
-        if (saving) return;
+        if (savingRef.current || saving) return;
         if (!isbnToLookup.trim()) return;
         
         const cleanIsbn = normalizeIsbn(isbnToLookup);
@@ -394,6 +397,7 @@ const AddBookPage: React.FC = () => {
         if (match.publication_year) setYear(String(match.publication_year));
         setMatches([]);
         setFormError(null);
+        setFormNotice(`Matched “${match.title}”. The ISBN is filled in.`);
     };
 
     /**
@@ -419,7 +423,6 @@ const AddBookPage: React.FC = () => {
             const found = (await searchByTitleAuthor()).filter((match) => match.isbn13);
             if (found.length === 1) {
                 applyMatch(found[0]);
-                setFormNotice(`Matched “${found[0].title}”. The ISBN is filled in.`);
             } else if (found.length > 1) {
                 setMatches(found);
                 setFormNotice('Several editions match. Choose the one you mean.');
@@ -541,6 +544,7 @@ const AddBookPage: React.FC = () => {
             return;
         }
 
+        savingRef.current = true;
         setSaving(true);
 
         try {
@@ -604,6 +608,7 @@ const AddBookPage: React.FC = () => {
             console.error('Failed to create book:', err);
             setFormError('Failed to create book');
         } finally {
+            savingRef.current = false;
             setSaving(false);
         }
     };
@@ -895,12 +900,7 @@ const AddBookPage: React.FC = () => {
                                             </div>
                                             <Button
                                                 variant="outlined"
-                                                onClick={() => {
-                                                    applyMatch(match);
-                                                    setFormNotice(
-                                                        `Matched “${match.title}”. The ISBN is filled in.`
-                                                    );
-                                                }}
+                                                onClick={() => applyMatch(match)}
                                             >
                                                 Use this
                                             </Button>

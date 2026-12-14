@@ -1098,24 +1098,32 @@ describe('AddBookPage feedback', () => {
         expect(findMatches).toHaveBeenCalledTimes(1);
     });
 
-    it('does not look up an ISBN while a save is running', async () => {
+    it('does not look up an ISBN a barcode delivers during a save', async () => {
         create.mockImplementation(() => new Promise<Book>(() => {}));
+        findMatches.mockResolvedValue([
+            { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },
+        ]);
 
         const { container } = renderPage();
+        // The camera is already open when the save starts, so its decode
+        // callback reaches the lookup directly: the disabled button cannot be
+        // what stops it.
+        fireEvent.click(button(/scan barcode/i));
+        await waitFor(() => expect(scanner.decode).not.toBeNull());
+
         fireEvent.click(button(/enter title & author/i));
         typeInto('title', 'Emma');
         typeInto('author-0', 'Jane Austen');
-        typeInto('isbn', '9780141439600');
-
         await act(async () => {
             fireEvent.submit(openForm(container) as HTMLFormElement);
         });
-        expect(screen.getByText('Adding...')).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByText('Adding...')).toBeInTheDocument());
 
         // A lookup that answered now would replace the form with its card.
         await act(async () => {
-            fireEvent.click(button(/lookup isbn/i));
+            scanner.decode?.('9780141439600');
         });
+        scanner.decode = null;
         expect(lookup).not.toHaveBeenCalled();
     });
 
