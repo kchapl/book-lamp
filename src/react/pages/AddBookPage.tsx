@@ -126,8 +126,18 @@ const AddBookPage: React.FC = () => {
     // looking. The form stays out of the way until they ask for it, so nothing
     // fills behind the card and the page never reads as a scan that did nothing.
     const [found, setFound] = useState<FoundBook | null>(null);
-    const [loading, setLoading] = useState(false);
+    // Each action reports its own progress. One shared flag made the submit
+    // button read "Adding..." while an ISBN lookup was still running, and made
+    // the card's button read it while the form was saving.
+    const [lookingUp, setLookingUp] = useState(false);
+    const [addingFound, setAddingFound] = useState(false);
+    const [findingIsbn, setFindingIsbn] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [showManualEntry, setShowManualEntry] = useState(false);
+    // The manual form's own answers. They used to render in the ISBN section,
+    // above the form the reader was working in.
+    const [formError, setFormError] = useState<string | null>(null);
+    const [formNotice, setFormNotice] = useState<string | null>(null);
     // The editions a title-and-author search found. More than one means the
     // reader has to say which edition is theirs, so the choice is shown rather
     // than the first result being taken on their behalf.
@@ -147,6 +157,7 @@ const AddBookPage: React.FC = () => {
     const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
     const discoverRequest = useRef(0);
     const isbnRef = useRef(isbn);
+    const manualRef = useRef<HTMLDivElement>(null);
 
     /** The Authors the reader has actually named, in the order they typed them. */
     const namedAuthors = () => authors.map((name) => name.trim()).filter(Boolean);
@@ -164,6 +175,14 @@ const AddBookPage: React.FC = () => {
             handleLookup(initialIsbn);
         }
     }, [searchParams]);
+
+    // The form opens below the search, so bring it into view and put the cursor
+    // in it. A form that opens off-screen reads as a button that did nothing.
+    useEffect(() => {
+        if (!showManualEntry) return;
+        manualRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        document.getElementById('title')?.focus();
+    }, [showManualEntry]);
 
     const startScanner = async () => {
         // Ensure scanner element is present; no early exit
@@ -220,7 +239,7 @@ const AddBookPage: React.FC = () => {
             return;
         }
 
-        setLoading(true);
+        setLookingUp(true);
         setIsbnError(null);
         setIsbnNotice(null);
         // An earlier answer is about an ISBN the reader has finished with.
@@ -290,14 +309,14 @@ const AddBookPage: React.FC = () => {
             setIsbnNotice('Could not look up that ISBN. Fill the details in below.');
             setShowManualEntry(true);
         } finally {
-            setLoading(false);
+            setLookingUp(false);
         }
     };
 
     /** Add the Book exactly as the card states it, and open it. */
     const handleAddFound = async () => {
         if (!found) return;
-        setLoading(true);
+        setAddingFound(true);
         setIsbnError(null);
 
         try {
@@ -317,7 +336,7 @@ const AddBookPage: React.FC = () => {
             console.error('Failed to create book:', err);
             setIsbnError('Failed to add that book. Edit the details and try again.');
         } finally {
-            setLoading(false);
+            setAddingFound(false);
         }
     };
 
@@ -331,6 +350,8 @@ const AddBookPage: React.FC = () => {
         setAuthors(found.authors.length > 0 ? found.authors : ['']);
         setPublisher(found.publisher || '');
         setYear(found.publication_year ? String(found.publication_year) : '');
+        setFormError(null);
+        setFormNotice(null);
         setShowManualEntry(true);
         setFound(null);
     };
@@ -360,8 +381,7 @@ const AddBookPage: React.FC = () => {
         if (match.publisher) setPublisher(match.publisher);
         if (match.publication_year) setYear(String(match.publication_year));
         setMatches([]);
-        setIsbnError(null);
-        setIsbnNotice(`Matched “${match.title}” — the ISBN has been filled in.`);
+        setFormError(null);
     };
 
     /**
@@ -371,31 +391,33 @@ const AddBookPage: React.FC = () => {
      * submit; submitting with a blank ISBN runs the same search.
      */
     const handleFindIsbn = async () => {
+        setFormError(null);
+        setFormNotice(null);
+        setMatches([]);
+
         if (!title.trim() || namedAuthors().length === 0) {
-            setIsbnError('Enter a title and an author, and the ISBN can be found from them.');
+            setFormError('Enter a title and an author, and the ISBN can be found from them.');
             return;
         }
 
-        setLoading(true);
-        setIsbnError(null);
-        setIsbnNotice(null);
-        setMatches([]);
+        setFindingIsbn(true);
 
         try {
             const found = (await searchByTitleAuthor()).filter((match) => match.isbn13);
             if (found.length === 1) {
                 applyMatch(found[0]);
+                setFormNotice(`Matched “${found[0].title}”. The ISBN is filled in.`);
             } else if (found.length > 1) {
                 setMatches(found);
-                setIsbnNotice('Several editions match. Choose the one you mean.');
+                setFormNotice('Several editions match. Choose the one you mean.');
             } else {
-                setIsbnError('No matching book found. Check the spelling, or type the ISBN.');
+                setFormError('No matching book found. Check the spelling, or type the ISBN.');
             }
         } catch (err) {
             console.error('Title and author lookup error:', err);
-            setIsbnError('Could not search by title and author. Type the ISBN instead.');
+            setFormError('Could not search by title and author. Type the ISBN instead.');
         } finally {
-            setLoading(false);
+            setFindingIsbn(false);
         }
     };
 
@@ -487,13 +509,23 @@ const AddBookPage: React.FC = () => {
         e.preventDefault();
 
         const names = namedAuthors();
+        setFormError(null);
+        setFormNotice(null);
         if (!title.trim() || names.length === 0) {
-            setIsbnError('Title and author are required');
+            setFormError(
+                !title.trim() && names.length === 0
+                    ? 'A title and an author are required before the Book can be saved.'
+                    : !title.trim()
+                      ? 'A title is required before the Book can be saved.'
+                      : 'An author is required before the Book can be saved.'
+            );
+            // The invalid field is the one with focus, so the error is read with
+            // it rather than announced from above the form.
+            document.getElementById(title.trim() ? 'author-0' : 'title')?.focus();
             return;
         }
 
-        setLoading(true);
-        setIsbnError(null);
+        setSaving(true);
 
         try {
             let isbnToUse = normalizeIsbn(isbn);
@@ -537,10 +569,10 @@ const AddBookPage: React.FC = () => {
                     };
                 } else if (found.length > 1) {
                     setMatches(found);
-                    setIsbnError('Several books match that title and author. Choose the one you mean.');
+                    setFormError('Several books match that title and author. Choose the one you mean.');
                     return;
                 } else {
-                    setIsbnError(
+                    setFormError(
                         'No matching book found for that title and author. Check the spelling, or type the ISBN.'
                     );
                     return;
@@ -554,17 +586,28 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setIsbnError('Failed to create book');
+            setFormError('Failed to create book');
         } finally {
-            setLoading(false);
+            setSaving(false);
         }
     };
 
     return (
         <div className="add-book-page">
             <h1>Add a Book</h1>
+            <p className="page-lead">
+                There are three ways in: look up the ISBN, scan the barcode, or type the
+                details yourself.
+            </p>
 
-            <div className="isbn-section">
+            <section className="isbn-section" aria-labelledby="isbn-heading">
+                <h2 id="isbn-heading" className="section-heading">
+                    Add by ISBN
+                </h2>
+                <p className="section-lead">
+                    The ISBN is the quickest way to identify a Book, and the only way to be
+                    sure of the edition.
+                </p>
                 <TextField
                     id="isbn"
                     label="ISBN (optional)"
@@ -574,14 +617,25 @@ const AddBookPage: React.FC = () => {
                     supportingText="No ISBN? The title and author form below can find it for you."
                 />
                 <div className="isbn-actions">
-                    <Button variant="filled" onClick={() => handleLookup(isbn)} disabled={loading}>
-                        {loading ? 'Looking up...' : 'Lookup ISBN'}
+                    <Button
+                        variant="filled"
+                        onClick={() => handleLookup(isbn)}
+                        disabled={lookingUp}
+                        aria-busy={lookingUp}
+                    >
+                        {lookingUp ? 'Looking up...' : 'Lookup ISBN'}
                     </Button>
-                    <Button variant="tonal" onClick={scanning ? stopScanner : startScanner}>
-                        {scanning ? 'Stop Scanner' : '📷 Scan Barcode'}
+                    <Button
+                        variant="tonal"
+                        icon="camera"
+                        onClick={scanning ? stopScanner : startScanner}
+                    >
+                        {scanning ? 'Stop Scanner' : 'Scan Barcode'}
                     </Button>
                     <Button
                         variant="text"
+                        aria-expanded={showManualEntry}
+                        aria-controls="manual-entry"
                         onClick={() => {
                             setFound(null);
                             setShowManualEntry(true);
@@ -595,9 +649,25 @@ const AddBookPage: React.FC = () => {
                     <div id="scanner-reader" ref={scannerRef}></div>
                 </div>
 
-                {scannerError && <p className="error-message">{scannerError}</p>}
-                {isbnError && <p className="error-message">{isbnError}</p>}
-                {isbnNotice && <p className="lookup-notice">{isbnNotice}</p>}
+                {(scannerError || isbnError || isbnNotice) && (
+                    <div className="feedback">
+                        {scannerError && (
+                            <p className="error-message" role="alert">
+                                {scannerError}
+                            </p>
+                        )}
+                        {isbnError && (
+                            <p className="error-message" role="alert">
+                                {isbnError}
+                            </p>
+                        )}
+                        {isbnNotice && (
+                            <p className="lookup-notice" role="status">
+                                {isbnNotice}
+                            </p>
+                        )}
+                    </div>
+                )}
 
                 {found && (
                     <div className="lookup-card" role="group" aria-label={`Found ${found.title}`}>
@@ -618,8 +688,13 @@ const AddBookPage: React.FC = () => {
                             <p className="book-identity">ISBN {found.isbn}</p>
                         </div>
                         <div className="lookup-card-actions">
-                            <Button variant="filled" onClick={handleAddFound} disabled={loading}>
-                                {loading ? 'Adding...' : 'Add this book'}
+                            <Button
+                                variant="filled"
+                                onClick={handleAddFound}
+                                disabled={addingFound}
+                                aria-busy={addingFound}
+                            >
+                                {addingFound ? 'Adding...' : 'Add this book'}
                             </Button>
                             <Button variant="text" onClick={handleEditFound}>
                                 Edit details
@@ -627,10 +702,10 @@ const AddBookPage: React.FC = () => {
                         </div>
                     </div>
                 )}
-            </div>
+            </section>
 
             <div className="discover-section">
-                <h2>Find a book</h2>
+                <h2 className="section-heading">Find a book</h2>
                 <p className="section-info">
                     Search by title or author to find a book you have not logged yet.
                 </p>
@@ -727,91 +802,127 @@ const AddBookPage: React.FC = () => {
             </div>
 
             {!found && (showManualEntry || title || namedAuthors().length > 0) && (
-                <form onSubmit={handleSubmit} className="add-book-form">
-                    <p className="section-info">
+                <section
+                    id="manual-entry"
+                    ref={manualRef}
+                    className="manual-entry-section"
+                    aria-labelledby="manual-heading"
+                >
+                    <h2 id="manual-heading" className="section-heading">
+                        Enter the details yourself
+                    </h2>
+                    <p className="section-lead">
                         Only know the title and author? Leave the ISBN blank: adding the Book will
                         look for a matching edition and use its ISBN.
                     </p>
+                    <form
+                        onSubmit={handleSubmit}
+                        className="add-book-form"
+                        aria-labelledby="manual-heading"
+                    >
+                        <TextField
+                            id="title"
+                            label="Title"
+                            required
+                            value={title}
+                            onValueChange={setTitle}
+                        />
 
-                    <TextField
-                        id="title"
-                        label="Title"
-                        required
-                        value={title}
-                        onValueChange={setTitle}
-                    />
-                    
-                    <TextField
-                        id="subtitle"
-                        label="Subtitle (optional)"
-                        value={subtitle}
-                        onValueChange={setSubtitle}
-                    />
+                        <TextField
+                            id="subtitle"
+                            label="Subtitle (optional)"
+                            value={subtitle}
+                            onValueChange={setSubtitle}
+                        />
 
-                    <AuthorRows idPrefix="author" authors={authors} onChange={setAuthors} />
-                    
-                    <TextField
-                        id="publisher"
-                        label="Publisher"
-                        value={publisher}
-                        onValueChange={setPublisher}
-                    />
-                    
-                    <TextField
-                        id="year"
-                        label="Publication Year"
-                        type="number"
-                        value={year}
-                        onValueChange={setYear}
-                        min="1000"
-                        max={new Date().getFullYear()}
-                    />
+                        <AuthorRows idPrefix="author" authors={authors} onChange={setAuthors} />
 
-                    {matches.length > 0 && (
-                        <div className="book-matches">
-                            <p className="section-info">Which edition is yours?</p>
-                            <div className="book-list">
-                                {matches.map((match) => (
-                                    <div key={match.isbn13} className="book-item">
-                                        {match.thumbnail_url ? (
-                                            <img src={match.thumbnail_url} alt={match.title} />
-                                        ) : (
-                                            <div className="book-placeholder">📖</div>
-                                        )}
-                                        <div className="book-info">
-                                            <div className="book-title">{match.title}</div>
-                                            {match.subtitle && (
-                                                <div className="book-subtitle">{match.subtitle}</div>
+                        <TextField
+                            id="publisher"
+                            label="Publisher"
+                            value={publisher}
+                            onValueChange={setPublisher}
+                        />
+
+                        <TextField
+                            id="year"
+                            label="Publication Year"
+                            type="number"
+                            value={year}
+                            onValueChange={setYear}
+                            min="1000"
+                            max={new Date().getFullYear()}
+                        />
+
+                        {matches.length > 0 && (
+                            <div className="book-matches">
+                                <p className="section-info">Which edition is yours?</p>
+                                <div className="book-list">
+                                    {matches.map((match) => (
+                                        <div key={match.isbn13} className="book-item">
+                                            {match.thumbnail_url ? (
+                                                <img src={match.thumbnail_url} alt={match.title} />
+                                            ) : (
+                                                <div className="book-placeholder">📖</div>
                                             )}
-                                            <div className="section-info">
-                                                {[match.author, match.publication_year, match.publisher, match.isbn13]
-                                                    .filter((value) => value !== undefined && value !== null && value !== '')
-                                                    .join(' · ')}
+                                            <div className="book-info">
+                                                <div className="book-title">{match.title}</div>
+                                                {match.subtitle && (
+                                                    <div className="book-subtitle">{match.subtitle}</div>
+                                                )}
+                                                <div className="section-info">
+                                                    {[match.author, match.publication_year, match.publisher, match.isbn13]
+                                                        .filter((value) => value !== undefined && value !== null && value !== '')
+                                                        .join(' · ')}
+                                                </div>
                                             </div>
+                                            <Button
+                                                variant="outlined"
+                                                onClick={() => {
+                                                    applyMatch(match);
+                                                    setFormNotice(
+                                                        `Matched “${match.title}”. The ISBN is filled in.`
+                                                    );
+                                                }}
+                                            >
+                                                Use this
+                                            </Button>
                                         </div>
-                                        <Button variant="outlined" onClick={() => applyMatch(match)}>
-                                            Use this
-                                        </Button>
-                                    </div>
-                                ))}
+                                    ))}
+                                </div>
                             </div>
+                        )}
+
+                        {(formError || formNotice) && (
+                            <div className="feedback">
+                                {formError && (
+                                    <p className="error-message" role="alert">
+                                        {formError}
+                                    </p>
+                                )}
+                                {formNotice && (
+                                    <p className="lookup-notice" role="status">
+                                        {formNotice}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        <div className="form-actions">
+                            <Button
+                                variant="tonal"
+                                onClick={handleFindIsbn}
+                                disabled={findingIsbn}
+                                aria-busy={findingIsbn}
+                            >
+                                {findingIsbn ? 'Searching...' : 'Find ISBN from title & author'}
+                            </Button>
+                            <Button type="submit" disabled={saving} aria-busy={saving}>
+                                {saving ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}
+                            </Button>
                         </div>
-                    )}
-
-                    <div className="isbn-actions">
-                        <Button
-                            variant="tonal"
-                            onClick={handleFindIsbn}
-                            disabled={loading || !title.trim() || namedAuthors().length === 0}
-                        >
-                            {loading ? 'Searching...' : 'Find ISBN from title & author'}
-                        </Button>
-                    </div>
-
-                    <Button type="submit" disabled={loading}>
-                        {loading ? 'Adding...' : isbn.trim() ? 'Add Book' : 'Find ISBN & Add Book'}
-                    </Button>
-                </form>
+                    </form>
+                </section>
             )}
         </div>
     );
