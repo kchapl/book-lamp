@@ -1224,6 +1224,27 @@ describe('AddBookPage feedback', () => {
         expect(screen.queryByText(/stop scanner/i)).toBeNull();
     });
 
+    it('reports the form as closed while a found card stands in its place', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+        });
+
+        const { container } = renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        // Material's button renders a true ARIA flag as an empty attribute.
+        expect(button(/enter title & author/i).getAttribute('aria-expanded')).not.toBe('false');
+
+        // The card replaces the form, so the button that opens the form must not
+        // claim it is still open.
+        await doLookup('9780143127741');
+        await screen.findByText(/add this book/i);
+        expect(container.querySelector('.add-book-form')).toBeNull();
+        expect(button(/enter title & author/i).getAttribute('aria-expanded')).toBe('false');
+    });
+
     it('clears an ISBN complaint the matched edition settles', async () => {
         findMatches.mockResolvedValue([
             { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },

@@ -639,6 +639,11 @@ const AddBookPage: React.FC = () => {
         }
     };
 
+    // The form is on screen only while the reader has asked for it and no found
+    // card has taken its place, so the control that opens it says what is true.
+    const manualEntryOpen =
+        !found && (showManualEntry || title.trim() !== '' || namedAuthors().length > 0);
+
     return (
         <div className="add-book-page">
             <h1>Add a Book</h1>
@@ -684,7 +689,7 @@ const AddBookPage: React.FC = () => {
                     </Button>
                     <Button
                         variant="text"
-                        aria-expanded={showManualEntry}
+                        aria-expanded={manualEntryOpen}
                         aria-controls="manual-entry"
                         onClick={() => {
                             setFound(null);
@@ -855,7 +860,7 @@ const AddBookPage: React.FC = () => {
                 )}
             </div>
 
-            {!found && (showManualEntry || title || namedAuthors().length > 0) && (
+            {manualEntryOpen && (
                 <section
                     id="manual-entry"
                     ref={manualRef}
