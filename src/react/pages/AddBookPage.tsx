@@ -209,7 +209,15 @@ const AddBookPage: React.FC = () => {
     // that did nothing.
     useEffect(() => {
         if (revealCount === 0) return;
-        manualRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        // Do not move the page under a reader who has started working in another
+        // control: an answer that arrives late must not scroll their field away.
+        const active = document.activeElement;
+        const readerIsElsewhere = Boolean(
+            active && active !== document.body && !manualRef.current?.contains(active)
+        );
+        if (revealFocus.current || !readerIsElsewhere) {
+            manualRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+        }
         if (revealFocus.current) document.getElementById('title')?.focus();
     }, [revealCount]);
 
@@ -442,6 +450,10 @@ const AddBookPage: React.FC = () => {
         setFormError(null);
         setFormNotice(null);
         setMatches([]);
+        // A complaint about the ISBN the reader typed is done once the search
+        // for an ISBN begins: the search answers the same question.
+        setIsbnError(null);
+        setIsbnNotice(null);
 
         if (!title.trim() || namedAuthors().length === 0) {
             setFormError('Enter a title and an author, and the ISBN can be found from them.');

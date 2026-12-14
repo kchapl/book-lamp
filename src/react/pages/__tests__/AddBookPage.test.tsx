@@ -1251,6 +1251,53 @@ describe('AddBookPage feedback', () => {
         expect(button(/enter title & author/i).getAttribute('aria-expanded')).toBe('false');
     });
 
+    it('does not scroll while the reader works in the search', async () => {
+        const scroll = vi.fn();
+        const original = Element.prototype.scrollIntoView;
+        Element.prototype.scrollIntoView = scroll;
+
+        lookup.mockRejectedValue(new Error('providers are down'));
+        renderPage();
+        fireEvent.click(button(/enter title & author/i));
+        expect(scroll).toHaveBeenCalledTimes(1);
+
+        // The reader has moved to the discovery search when the lookup fails.
+        const searchField = field('discover-query') as HTMLElement & {
+            shadowRoot: ShadowRoot | null;
+        };
+        (searchField.shadowRoot?.querySelector('input') ?? searchField).focus();
+        typeInto('isbn', '9780141439600');
+        fireEvent.click(button(/lookup isbn/i));
+
+        await waitFor(() =>
+            expect(screen.getByText(/could not look up that isbn/i)).toBeInTheDocument()
+        );
+        // Their field stays where it is.
+        expect(scroll).toHaveBeenCalledTimes(1);
+
+        Element.prototype.scrollIntoView = original;
+    });
+
+    it('clears the ISBN complaint when the title and author search starts', async () => {
+        findMatches.mockResolvedValue([]);
+
+        renderPage();
+        typeInto('isbn', '123');
+        fireEvent.click(button(/lookup isbn/i));
+        expect(screen.getByText(/valid 10 or 13 digit isbn/i)).toBeInTheDocument();
+
+        fireEvent.click(button(/enter title & author/i));
+        typeInto('title', 'Emma');
+        typeInto('author-0', 'Jane Austen');
+        fireEvent.click(button(/find isbn from title & author/i));
+
+        await waitFor(() =>
+            expect(screen.getByText(/no matching book found/i)).toBeInTheDocument()
+        );
+        // The complaint belonged to the ISBN the reader has left behind.
+        expect(screen.queryByText(/valid 10 or 13 digit isbn/i)).toBeNull();
+    });
+
     it('clears an earlier match message when a new ISBN lookup starts', async () => {
         findMatches.mockResolvedValue([
             { isbn13: '9780141439600', title: 'Emma', author: 'Jane Austen' },
