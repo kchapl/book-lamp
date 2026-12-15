@@ -43,6 +43,11 @@ and other minimal sandboxes), the database runs on the host network instead; see
    ```
 6. Run the app: `uv run flask --app book_lamp.app run`
 
+Optionally, add `GOOGLE_BOOKS_API_KEY=` to `.env` to give the Add a Book search
+its own quota. Without it the search still runs, on Google's shared anonymous
+quota. See [DEPLOYMENT.md](DEPLOYMENT.md#google-books-api-key-optional) for the
+setup steps.
+
 ### Signing in locally
 
 Book Lamp signs readers in with Google One Tap, so a real OAuth client ID is
