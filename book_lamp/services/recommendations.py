@@ -160,9 +160,7 @@ def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
         return Recommendations([], STATE_FAILED)
 
     unknown = exclude_known_books(storage, recs)
-    # The cache holds the model's answer, and the reader's collection decides
-    # what is shown. Saving the answer even when every Book in it is known keeps
-    # the next page load from spending another call to be told the same thing.
+    # The cache holds the model's answer; the read path filters it.
     storage.save_recommendations(recs)
     if not unknown:
         logger.info("Every recommendation was already in the reader's collection.")
@@ -180,10 +178,8 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
     This is the primary entry point for the Flask route. A stale list that could
     not be refreshed is still shown, because the reasons in it do not expire.
     """
-    # The collection may have grown since the cache was written: a Book the
-    # reader has since read or queued must not come back from the cache. The
-    # cache itself is still fresh, so a list that filters down to nothing is not
-    # a reason to ask the model again on every page load.
+    # The collection may have grown since the cache was written, so the cache is
+    # filtered on read. A fresh cache that filters to nothing is still fresh.
     cached_all = list(storage.get_recommendations())
     cached = exclude_known_books(storage, cached_all)
     if not _is_cache_stale(cached_all):

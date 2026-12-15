@@ -9,19 +9,6 @@ interface RecommendationCardProps {
 }
 
 /**
- * Whether a provider's title names a book the suggestion clearly does not.
- *
- * A guard, not the work-comparison rule the API owns: it refuses only when the
- * two titles share no word at all, so a subtitle, an article or a spelling
- * difference never blocks a valid add.
- */
-const clearlyAnotherBook = (recordTitle: string, suggestedTitle: string): boolean => {
-    const words = (title: string) => title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
-    const suggested = new Set(words(suggestedTitle));
-    return !words(recordTitle).some((word) => suggested.has(word));
-};
-
-/**
  * A recommendation stated as itself, not as a Book.
  *
  * A recommendation is a Book the reader does not have, so it has no page to
@@ -39,18 +26,9 @@ const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation 
         setAdding(true);
         setError(null);
         try {
-            // The ISBN names the edition, so its record is the Book: the model's
-            // title is only a suggestion, and a record that names a different
-            // work means the ISBN is not this Book's. The record also carries
-            // the cover, publisher, year and subjects the suggestion does not,
-            // so the Book is created whole rather than as a bare title.
+            // The ISBN names the edition, so its record is the Book: it carries
+            // the cover, publisher, year and subjects the suggestion does not.
             const record = await lookupISBN(isbn13);
-            if (record && clearlyAnotherBook(record.title, title)) {
-                setError(`ISBN ${isbn13} belongs to a different book, so “${title}” was not added.`);
-                return;
-            }
-            // Without a record the ISBN is still the Book's name: the create
-            // path finds the catalogue's copy or looks the ISBN up itself.
             await createBook(record ? { ...record, id: undefined, isbn: isbn13 } : { isbn: isbn13 });
             setAdded(true);
             refreshCollection();

@@ -177,35 +177,6 @@ describe('HomePage recommendations', () => {
         expect(await screen.findByText('Added to your reading list.')).toBeInTheDocument();
     });
 
-    it('does not add a suggestion whose ISBN names a different book', async () => {
-        recommendations.mockResolvedValue({
-            state: 'ok',
-            recommendations: [
-                {
-                    id: 266,
-                    title: 'Piranesi',
-                    author: 'Susanna Clarke',
-                    isbn13: '9781635575637',
-                    justification: 'A house that is not a house.',
-                },
-            ],
-        });
-        lookup.mockResolvedValue({
-            id: 0,
-            title: 'Some Other Book',
-            authors: ['Someone Else'],
-            isbn13: '9781635575637',
-        });
-
-        renderPage();
-        await screen.findByText('Piranesi');
-
-        fireEvent.click(addButton());
-
-        expect(await screen.findByRole('alert')).toHaveTextContent(/belongs to a different book/i);
-        expect(create).not.toHaveBeenCalled();
-    });
-
     it('tells the reader when a suggestion could not be added', async () => {
         recommendations.mockResolvedValue({
             state: 'ok',
