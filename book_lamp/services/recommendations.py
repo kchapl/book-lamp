@@ -190,14 +190,17 @@ def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
         return Recommendations([], STATE_FAILED)
 
     unknown = exclude_known_books(storage, recs)
+    # The cache holds the model's answer, and the reader's collection decides
+    # what is shown. Saving the answer even when every Book in it is known keeps
+    # the next page load from spending another call to be told the same thing.
+    storage.save_recommendations(recs)
     if not unknown:
         logger.info("Every recommendation was already in the reader's collection.")
         return Recommendations([], STATE_FAILED)
     if len(unknown) < len(recs):
         logger.info(f"Dropped {len(recs) - len(unknown)} recommendation(s) already in the reader's collection.")
 
-    storage.save_recommendations(unknown)
-    logger.info(f"Saved {len(unknown)} fresh recommendation(s).")
+    logger.info(f"Saved {len(recs)} recommendation(s), {len(unknown)} of them new.")
     return Recommendations(list(unknown), STATE_OK)
 
 
@@ -208,11 +211,14 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
     not be refreshed is still shown, because the reasons in it do not expire.
     """
     # The collection may have grown since the cache was written: a Book the
-    # reader has since read or queued must not come back from the cache.
-    cached = exclude_known_books(storage, list(storage.get_recommendations()))
-    if not _is_cache_stale(cached):
+    # reader has since read or queued must not come back from the cache. The
+    # cache itself is still fresh, so a list that filters down to nothing is not
+    # a reason to ask the model again on every page load.
+    cached_all = list(storage.get_recommendations())
+    cached = exclude_known_books(storage, cached_all)
+    if not _is_cache_stale(cached_all):
         logger.debug("Returning fresh cached recommendations.")
-        return Recommendations(cached, STATE_OK)
+        return Recommendations(cached, STATE_OK if cached else STATE_FAILED)
 
     logger.info("Recommendations are stale or missing — refreshing.")
     fresh = refresh_recommendations(storage, llm_client)

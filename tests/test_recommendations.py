@@ -173,7 +173,9 @@ def test_a_book_in_the_reading_history_is_not_recommended():
 
     assert result.books == [unknown]
     assert result.state == STATE_OK
-    storage.save_recommendations.assert_called_once_with([unknown])
+    # The cache holds the model's answer; the reader's collection decides what
+    # is shown, so the known Book is kept for the next read to filter out.
+    storage.save_recommendations.assert_called_once_with([known, unknown])
 
 
 def test_refresh_says_failed_when_every_answer_is_already_known():
@@ -190,7 +192,8 @@ def test_refresh_says_failed_when_every_answer_is_already_known():
 
     assert result.books == []
     assert result.state == STATE_FAILED
-    storage.save_recommendations.assert_not_called()
+    # The answer is cached even so, or the next page load asks again.
+    storage.save_recommendations.assert_called_once_with([known])
 
 
 def test_a_book_on_the_reading_list_is_not_recommended():
@@ -303,7 +306,8 @@ def test_a_fresh_cache_drops_a_book_the_reader_has_since_added():
     llm.generate_recommendations.assert_not_called()
 
 
-def test_a_cache_of_only_known_books_is_regenerated():
+def test_a_fresh_cache_of_only_known_books_is_not_asked_again():
+    """The cache is fresh, so the model is not asked on every page load."""
     cached = [
         _recommendation(
             title="The Kraken Wakes",
@@ -317,14 +321,14 @@ def test_a_cache_of_only_known_books_is_regenerated():
         {"id": 2, "title": "Dune", "author": "Frank Herbert"},
     ]
     records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
-    fresh = _recommendation()
     storage = _make_storage(books=books, records=records, cached_recs=cached)
-    llm = _make_llm(recs=[fresh])
+    llm = _make_llm(recs=[_recommendation()])
 
     result = get_or_refresh_recommendations(storage, llm)
 
-    assert result.books == [fresh]
-    llm.generate_recommendations.assert_called_once()
+    assert result.books == []
+    assert result.state == STATE_FAILED
+    llm.generate_recommendations.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
