@@ -4,6 +4,8 @@ import re
 from collections.abc import Mapping
 from typing import Any, NamedTuple, Optional
 
+from book_lamp.utils.authors import identity, parse
+
 
 def cover_is_blank(value: object) -> bool:
     """Whether a stored cover value counts as no cover at all."""
@@ -103,6 +105,111 @@ def full_title(title: Optional[str], subtitle: Optional[str] = None) -> str:
     main = str(title or "").strip()
     second = str(subtitle or "").strip()
     return f"{main}: {second}" if main and second else main
+
+
+def title_key(title: object, subtitle: object = None) -> str:
+    """A Book's whole title in the form two records are compared by.
+
+    The same tidy form a provider's answer is read into, so "Dune." and "Dune"
+    name one work. Case and stray whitespace are folded away.
+    """
+    return (normalise_provider_title(full_title(str(title or ""), str(subtitle or ""))) or "").casefold()
+
+
+def title_parts_key(title: object, subtitle: object = None) -> tuple[str, str]:
+    """A work's main title and subtitle as keys, with either part possibly empty.
+
+    Storage keeps a title and its subtitle apart, but a provider's answer may
+    still carry ``Foo: Bar`` as its title with no subtitle of its own. The pair
+    is read the shared way before comparing, so a combined title and a stored
+    main title reach the same key. Every comparison of two works goes through
+    here, so the author page and the recommendations cannot drift apart.
+    """
+    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
+    return title_key(main), title_key(second)
+
+
+#: Words that describe an edition rather than a volume. Two editions of one
+#: work can carry different ones, so they do not make two works.
+_EDITION_WORDS = frozenset(
+    {
+        "abridged",
+        "annotated",
+        "anniversary",
+        "complete",
+        "deluxe",
+        "edition",
+        "expanded",
+        "illustrated",
+        "novel",
+        "revised",
+        "translated",
+        "unabridged",
+        "updated",
+    }
+)
+
+
+def _volume_name(subtitle: str) -> str:
+    """A subtitle with its edition descriptors removed, as a comparable name.
+
+    ``Caliban's War: A Novel`` names the volume ``caliban's war``, and
+    ``Deluxe Edition`` names none at all.
+    """
+    words = [word for word in re.split(r"[^a-z0-9]+", subtitle.lower()) if word and word not in _EDITION_WORDS]
+    return " ".join(words)
+
+
+class WorkKey(NamedTuple):
+    """A Book or a provider's answer as the key two works are compared by."""
+
+    main: str
+    subtitle: str
+    authors: frozenset[str]
+
+
+def credited_authors(record: Mapping[str, Any]) -> list[str]:
+    """The Authors a Book or a provider's answer credits, as names.
+
+    A stored Book keeps its Authors as a list; a provider's answer may name one
+    string that lists them, which is read the shared way.
+    """
+    names = record.get("authors") or parse(str(record.get("author") or ""))
+    return [str(name) for name in names if str(name or "").strip()]
+
+
+def work_key(record: Mapping[str, Any]) -> WorkKey:
+    """A Book or a provider's answer as the key two works are compared by."""
+    main, second = title_parts_key(record.get("title"), record.get("subtitle"))
+    return WorkKey(main, second, frozenset(identity(name) for name in credited_authors(record)))
+
+
+def same_work(one: WorkKey, other: WorkKey) -> bool:
+    """Whether two work keys name one work.
+
+    An empty subtitle is unknown, not a different work: a Book stored without
+    one does not say which volume it is, so an owned ``Dune`` must not reappear
+    as ``Dune`` / ``Book One of the Dune Chronicles``. Two subtitles that are
+    both stated and disagree make two volumes, unless one of them describes an
+    edition rather than a volume: ``Dune`` / ``Deluxe Edition`` and ``Dune`` /
+    ``Book One of the Dune Chronicles`` are one work.
+
+    A title alone does not name a work either: ``Home`` by Marilynne Robinson
+    and ``Home`` by Toni Morrison are two Books. An Author missing on either
+    side is no evidence of a difference.
+    """
+    if one.main != other.main:
+        return False
+    if one.subtitle and other.subtitle and one.subtitle != other.subtitle:
+        one_volume = _volume_name(one.subtitle)
+        other_volume = _volume_name(other.subtitle)
+        # A subtitle that only describes an edition names no volume, so it
+        # cannot disagree with another edition's description.
+        if one_volume and other_volume and one_volume != other_volume:
+            return False
+    if one.authors and other.authors and not (one.authors & other.authors):
+        return False
+    return True
 
 
 def normalize_isbn(isbn: str) -> str:

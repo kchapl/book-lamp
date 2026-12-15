@@ -52,8 +52,8 @@ export interface Book {
 /**
  * A Book the reader does not have yet, suggested from what they liked.
  *
- * It is not a Book: it has no readings, no page and usually no id in the
- * collection, which is why it carries the reason it was suggested.
+ * It is not a Book: it has no readings and no page in the collection, which is
+ * why it carries the reason it was suggested.
  */
 export interface Recommendation {
     id: number;
@@ -61,12 +61,15 @@ export interface Recommendation {
     author: string;
     isbn13: string;
     justification: string;
-    /** The Book in the collection with this ISBN, when the reader already has it. */
-    book_id?: number | null;
 }
 
 /** Why the recommendation list is empty, as the route reports it. */
-export type RecommendationState = 'ok' | 'not_configured' | 'no_liked_books' | 'failed';
+export type RecommendationState =
+    | 'ok'
+    | 'not_configured'
+    | 'no_liked_books'
+    | 'all_known'
+    | 'failed';
 
 export interface Reading {
     id: number;
