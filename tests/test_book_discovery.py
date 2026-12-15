@@ -550,7 +550,9 @@ def test_an_attempt_gets_all_the_time_that_is_left(monkeypatch):
     monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
     lookup_module._get_with_retry(_Recording(), "https://example.test", deadline=1005.0)
 
-    assert seen["timeout"] == 5.0
+    # The connect and the read each get the time that is left, so one attempt
+    # cannot spend the budget twice over.
+    assert seen["timeout"] == (5.0, 5.0)
     assert seen["stream"] is True
 
 
@@ -620,7 +622,7 @@ def test_a_refused_answer_gives_its_connection_back(monkeypatch):
 
 
 def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
-    """Each provider gets its own slice, so retries cannot starve the last one."""
+    """A provider gets its own timeout, and the last one still gets time."""
     now = [1000.0]
     windows: dict = {}
     monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
@@ -633,15 +635,16 @@ def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
 
         return answer
 
-    share = lookup_module.SEARCH_BUDGET_SECONDS / 3
-    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library", share))
-    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google", share))
+    own = lookup_module.PROVIDER_TIMEOUT_SECONDS
+    monkeypatch.setattr(lookup_module, "_open_library_title_search", provider("open_library", own))
+    monkeypatch.setattr(lookup_module, "_google_books_title_search", provider("google", own))
     monkeypatch.setattr(lookup_module, "lookup_books_by_author", provider("author", 0))
 
     lookup_module.search_books("Ursula K. Le Guin")
 
-    assert windows["open_library"] <= share + 0.01
-    assert windows["google"] <= share + 0.01
+    # A provider that answers inside its own request timeout is not cut below it.
+    assert windows["open_library"] >= own - 0.01
+    assert windows["google"] >= own - 0.01
     assert windows["author"] > 0
 
 

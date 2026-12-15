@@ -47,6 +47,13 @@ SEARCH_BUDGET_SECONDS = 25.0
 # A retry is only worth starting when the request can still get a useful answer
 # back before the deadline.
 MIN_RETRY_WINDOW_SECONDS = 1.0
+# How long one provider request may take on its own. A provider that answers
+# inside this is answering, so it is given this much whenever the budget can
+# still hold the lookups after it.
+PROVIDER_TIMEOUT_SECONDS = 10.0
+# A connect that takes longer than this is a provider that is not there, so a
+# worker is never left holding a socket for the whole budget.
+CONNECT_TIMEOUT_SECONDS = 5.0
 
 
 class BookSearchUnavailable(Exception):
@@ -127,14 +134,19 @@ class _Answer:
         return json.loads(self._body)
 
 
-def _provider_deadline(deadline: float, index: int, count: int) -> float:
-    """The deadline for one provider: an equal share of the time still left.
+def _provider_deadline(deadline: float, index: int, count: int, timeout: float) -> float:
+    """The deadline for one provider: its own timeout, or a fair share of what is left.
 
-    Sharing what is left, rather than a fixed slice of the total, keeps the
-    lookups after this one from being starved by the time it did not use.
+    A provider that answers inside its own request timeout is answering, so it
+    gets that much whenever the budget can still hold the lookups after it. What
+    is left over is shared, so a slow provider cannot starve the ones that
+    follow.
     """
     now = time.monotonic()
-    return now + max(0.0, deadline - now) / (count - index)
+    left = max(0.0, deadline - now)
+    reserve = MIN_RETRY_WINDOW_SECONDS * (count - index - 1)
+    share = left / (count - index)
+    return now + max(0.0, min(left - reserve, max(share, timeout)))
 
 
 _AnswerT = TypeVar("_AnswerT")
@@ -147,7 +159,9 @@ def _before_deadline(call: Callable[[], _AnswerT], deadline: Optional[float]) ->
     cannot bound a whole call: a provider can spend the budget on a connect and
     then spend it again on the body. The call runs in a worker thread and the
     caller waits only until the deadline, which is the elapsed time the worker
-    allows. A worker still running is left to end on its own socket timeout.
+    allows. A worker still running is left to end on its own socket timeout, so
+    it lives at most the time it was given, and the answer it then returns is
+    closed rather than left holding its connection.
     """
     if deadline is None:
         return call()
@@ -242,10 +256,11 @@ def _get_with_retry(
         # whole call, connect and body alike, so a slow attempt cannot run past
         # it either.
         attempt_timeout = timeout if remaining is None else min(timeout, remaining)
+        connect_timeout = attempt_timeout if remaining is None else min(CONNECT_TIMEOUT_SECONDS, attempt_timeout)
         streamed = deadline is not None
         try:
             response = _before_deadline(
-                lambda: session.get(url, params=params, timeout=attempt_timeout, stream=streamed),
+                lambda: session.get(url, params=params, timeout=(connect_timeout, attempt_timeout), stream=streamed),
                 deadline,
             )
         except requests.RequestException as e:
@@ -978,7 +993,7 @@ def search_books_by_title_author(
     seen: set = set()
     finds = (_open_library_title_search, _google_books_title_search)
     for index, find in enumerate(finds):
-        provider_deadline = _provider_deadline(deadline, index, len(finds))
+        provider_deadline = _provider_deadline(deadline, index, len(finds), PROVIDER_TIMEOUT_SECONDS)
         for candidate in find(cleaned_title, cleaned_author or None, deadline=provider_deadline):
             isbn = candidate.get("isbn13")
             if not isbn or isbn in seen:
@@ -1033,7 +1048,7 @@ def search_books(query: str, limit: int = TITLE_SEARCH_LIMIT) -> List[Dict[str, 
     )
 
     for index, (lookup, matches_by_title) in enumerate(providers):
-        provider_deadline = _provider_deadline(deadline, index, len(providers))
+        provider_deadline = _provider_deadline(deadline, index, len(providers), PROVIDER_TIMEOUT_SECONDS)
         try:
             results = lookup(provider_deadline)
         except Exception as e:
