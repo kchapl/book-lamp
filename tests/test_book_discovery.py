@@ -642,10 +642,11 @@ def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
 
     lookup_module.search_books("Ursula K. Le Guin")
 
-    # A provider that answers inside its own request timeout is not cut below it.
+    # A provider that answers inside its own request timeout is not cut below it,
+    # and the author fallback still has time for a bibliography.
     assert windows["open_library"] >= own - 0.01
     assert windows["google"] >= own - 0.01
-    assert windows["author"] > 0
+    assert windows["author"] >= 8.0
 
 
 def test_a_quick_title_search_leaves_the_rest_of_the_budget_to_the_author_search(monkeypatch):

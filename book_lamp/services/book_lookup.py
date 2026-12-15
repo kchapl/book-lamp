@@ -42,8 +42,10 @@ RETRYABLE_STATUSES = frozenset({500, 502, 503, 504})
 SEARCH_ATTEMPTS = 3
 SEARCH_BACKOFF_SECONDS = 0.5
 # A search runs inside one web request, and Gunicorn's default worker timeout
-# is 30 seconds. Retries must fit inside that time rather than extend it.
-SEARCH_BUDGET_SECONDS = 25.0
+# is 30 seconds. Retries must fit inside that time rather than extend it. The
+# budget holds a full request for each title provider and still leaves the
+# author lookup, which is the fallback, enough time for a bibliography.
+SEARCH_BUDGET_SECONDS = 28.0
 # A retry is only worth starting when the request can still get a useful answer
 # back before the deadline.
 MIN_RETRY_WINDOW_SECONDS = 1.0
