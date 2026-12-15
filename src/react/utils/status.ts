@@ -22,8 +22,14 @@ export type StatusAccentClass = 'is-completed' | 'is-in-progress' | 'is-abandone
 /** The status a Reading carries while it is under way. */
 export const IN_PROGRESS_STATUS = 'In Progress';
 
+/** The status a Reading carries once the reader has finished it. */
+export const COMPLETED_STATUS = 'Completed';
+
+/** The status a Reading carries when the reader stopped it. */
+export const ABANDONED_STATUS = 'Abandoned';
+
 /** The three statuses that give a Book a Reading Status, in reading order. */
-export const READING_STATUSES = [IN_PROGRESS_STATUS, 'Completed', 'Abandoned'] as const;
+export const READING_STATUSES = [IN_PROGRESS_STATUS, COMPLETED_STATUS, ABANDONED_STATUS] as const;
 
 /**
  * The chip for a Book that is waiting on the reading list.
@@ -35,11 +41,11 @@ export const READING_LIST_CLASS: StatusClass = 'status-planned';
 
 export function statusClass(status?: string): StatusClass {
     switch (status) {
-        case 'Completed':
+        case COMPLETED_STATUS:
             return 'status-completed';
         case IN_PROGRESS_STATUS:
             return 'status-in-progress';
-        case 'Abandoned':
+        case ABANDONED_STATUS:
             return 'status-abandoned';
         default:
             // A Book with no Reading is on the reading list, which is the planned
@@ -64,10 +70,10 @@ export function statusAccentClass(status?: string): StatusAccentClass {
  * Mirrors `ENDING_STATUSES` in `book_lamp/utils/readings.py`, which is where the
  * rule is enforced for every writer.
  */
-export const ENDING_STATUSES = ['Completed', 'Abandoned'] as const;
+export const ENDING_STATUSES = [COMPLETED_STATUS, ABANDONED_STATUS] as const;
 
 /** The only Reading Status that may carry a rating. */
-export const RATED_STATUS = 'Completed';
+export const RATED_STATUS = COMPLETED_STATUS;
 
 /** Whether a Reading carrying this status has ended. */
 export function endsReading(status: string): boolean {

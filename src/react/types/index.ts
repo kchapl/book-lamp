@@ -34,6 +34,15 @@ export interface Book {
     /** The URL segment of the publisher's page, normalised by the API. */
     publisher_slug?: string;
     latest_status?: string;
+    /**
+     * The Reading that currently represents the Book (see CONTEXT.md), with the
+     * fields a card reads. The list endpoint sends it so a card can name the
+     * outcome without fetching the whole Reading Log; a Book with no Reading
+     * carries null.
+     */
+    current_reading?: CurrentReading | null;
+    /** How many Readings the Book has gathered. */
+    reading_count?: number;
     is_owned?: boolean;
     in_reading_list?: boolean;
     readings?: Reading[];
@@ -43,8 +52,8 @@ export interface Book {
 /**
  * A Book the reader does not have yet, suggested from what they liked.
  *
- * It is not a Book: it has no readings, no page and usually no id in the
- * collection, which is why it carries the reason it was suggested.
+ * It is not a Book: it has no readings and no page in the collection, which is
+ * why it carries the reason it was suggested.
  */
 export interface Recommendation {
     id: number;
@@ -52,12 +61,15 @@ export interface Recommendation {
     author: string;
     isbn13: string;
     justification: string;
-    /** The Book in the collection with this ISBN, when the reader already has it. */
-    book_id?: number | null;
 }
 
 /** Why the recommendation list is empty, as the route reports it. */
-export type RecommendationState = 'ok' | 'not_configured' | 'no_liked_books' | 'failed';
+export type RecommendationState =
+    | 'ok'
+    | 'not_configured'
+    | 'no_liked_books'
+    | 'all_known'
+    | 'failed';
 
 export interface Reading {
     id: number;
@@ -80,6 +92,12 @@ export interface Reading {
     notes?: string;
     created_at?: string;
 }
+
+/** The fields of a Book's Current Reading that a card draws. */
+export type CurrentReading = Pick<
+    Reading,
+    'id' | 'status' | 'rating' | 'start_date' | 'end_date'
+>;
 
 export interface ReadingListItem {
     id: number;

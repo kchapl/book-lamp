@@ -6,7 +6,7 @@ split, and only where the split is safe. These are the cases the issue names.
 
 import pytest
 
-from book_lamp.utils.books import full_title, normalise_title_pair, split_title_parts
+from book_lamp.utils.books import full_title, normalise_title_pair, split_title_parts, title_parts_key
 
 
 @pytest.mark.parametrize(
@@ -79,3 +79,11 @@ def test_the_full_title_recombines_the_parts_for_export_and_the_log():
     assert full_title("Piranesi", "A Novel") == "Piranesi: A Novel"
     assert full_title("Piranesi", None) == "Piranesi"
     assert full_title("", "A Novel") == ""
+
+
+def test_the_pair_key_reads_a_combined_title_the_way_storage_holds_it():
+    """One helper compares two works, so a provider's title and a stored one meet."""
+    assert title_parts_key("Piranesi: A Novel") == ("piranesi", "a novel")
+    assert title_parts_key("Piranesi", "A Novel") == ("piranesi", "a novel")
+    assert title_parts_key("Dune.") == ("dune", "")
+    assert title_parts_key("", "A Novel") == ("", "a novel")

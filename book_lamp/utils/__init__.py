@@ -22,6 +22,7 @@ from .books import (
 from .reading_status import (
     READING_STATUSES,
     latest_reading_by_book,
+    with_current_reading,
     with_reading_status,
 )
 from .sorting import SORT_OPTIONS, sort_books
@@ -48,6 +49,7 @@ __all__ = [
     "subjects_for_book",
     "READING_STATUSES",
     "latest_reading_by_book",
+    "with_current_reading",
     "with_reading_status",
     "sort_books",
     "SORT_OPTIONS",
