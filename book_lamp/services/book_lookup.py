@@ -156,17 +156,32 @@ def _before_deadline(call: Callable[[], _AnswerT], deadline: Optional[float]) ->
         raise requests.Timeout("book search budget exhausted")
 
     outcome: Dict[str, Any] = {}
+    abandoned = threading.Event()
 
     def run() -> None:
         try:
-            outcome["answer"] = call()
+            answer = call()
         except BaseException as error:  # handed back to the caller that waits
             outcome["error"] = error
+            return
+        if abandoned.is_set() and isinstance(answer, requests.Response):
+            # The caller stopped waiting, so the answer is nobody's: give its
+            # connection back rather than leave it to the garbage collector.
+            answer.close()
+            return
+        outcome["answer"] = answer
 
     worker = threading.Thread(target=run, daemon=True)
     worker.start()
     worker.join(remaining)
     if worker.is_alive():
+        abandoned.set()
+        # The worker may have finished between the check and the flag, so an
+        # answer it already stored is closed here instead.
+        worker.join(0)
+        answer = outcome.get("answer")
+        if isinstance(answer, requests.Response):
+            answer.close()
         raise requests.Timeout("book search budget exhausted")
     if "error" in outcome:
         raise outcome["error"]
