@@ -3,7 +3,7 @@
 The domain language for this project. These are the canonical names: use them in
 code, in commits, and in conversation.
 
-Book Lamp is one reader's reading log. It records Readings of Books — what was
+Book Lamp is one reader's reading history. It records Readings of Books — what was
 started, finished, abandoned and thought of — not copies the reader owns. The
 museum language (the reading room, exhibits, accession lines) is how that log is
 presented; see `DESIGN.md`. It is not a claim to ownership.
@@ -38,8 +38,16 @@ one they mean to read, so the two cannot disagree.
 
 ## Reading Log
 
-The reader's history of Readings: what has been started, completed or abandoned. A
-Book with no Reading Status does not appear in the Reading Log.
+The collection of Books the reader has read, or is reading: Books with a Reading
+Status. A Book with no Reading Status does not appear in the Reading Log. The
+Reading Log is a set of Books; the dated sequence of Readings is the Reading
+History.
+
+## Reading History
+
+The dated sequence of Readings: what has been started, completed or abandoned, in
+the order the Readings happened. A Book with more than one Reading appears more
+than once.
 
 ## Reading Status
 
