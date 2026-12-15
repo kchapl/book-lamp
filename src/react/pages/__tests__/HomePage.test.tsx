@@ -10,15 +10,17 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import HomePage from '../HomePage';
 import { AppContext, type AppContextType } from '../../App';
-import { createBook, getRecommendations } from '../../services/api';
+import { createBook, getRecommendations, lookupISBN } from '../../services/api';
 
 vi.mock('../../services/api', () => ({
     getRecommendations: vi.fn(),
     createBook: vi.fn(),
+    lookupISBN: vi.fn(),
 }));
 
 const recommendations = vi.mocked(getRecommendations);
 const create = vi.mocked(createBook);
+const lookup = vi.mocked(lookupISBN);
 
 const BUTTON_SELECTOR =
     'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button';
@@ -90,6 +92,13 @@ describe('HomePage recommendations', () => {
                 },
             ],
         });
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'Piranesi',
+            authors: ['Susanna Clarke'],
+            isbn13: '9781635575637',
+            publisher: 'Bloomsbury',
+        });
         create.mockResolvedValue({ id: 249, title: 'Piranesi' });
 
         renderPage();
@@ -97,15 +106,48 @@ describe('HomePage recommendations', () => {
 
         fireEvent.click(addButton());
 
+        // The ISBN's record is the Book, so the create carries the whole of it
+        // rather than the bare title and author the model suggested.
         await waitFor(() =>
             expect(create).toHaveBeenCalledWith({
                 title: 'Piranesi',
-                author: 'Susanna Clarke',
+                authors: ['Susanna Clarke'],
+                isbn13: '9781635575637',
+                publisher: 'Bloomsbury',
                 isbn: '9781635575637',
             })
         );
         expect(await screen.findByText('Added to your reading list.')).toBeInTheDocument();
         expect(screen.queryByText('Add to Reading List')).not.toBeInTheDocument();
+    });
+
+    it('does not add a suggestion whose ISBN names a different book', async () => {
+        recommendations.mockResolvedValue({
+            state: 'ok',
+            recommendations: [
+                {
+                    id: 266,
+                    title: 'Piranesi',
+                    author: 'Susanna Clarke',
+                    isbn13: '9781635575637',
+                    justification: 'A house that is not a house.',
+                },
+            ],
+        });
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'Some Other Book',
+            authors: ['Someone Else'],
+            isbn13: '9781635575637',
+        });
+
+        renderPage();
+        await screen.findByText('Piranesi');
+
+        fireEvent.click(addButton());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(/belongs to a different book/i);
+        expect(create).not.toHaveBeenCalled();
     });
 
     it('tells the reader when a suggestion could not be added', async () => {
@@ -120,6 +162,12 @@ describe('HomePage recommendations', () => {
                     justification: 'A house that is not a house.',
                 },
             ],
+        });
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'Piranesi',
+            authors: ['Susanna Clarke'],
+            isbn13: '9781635575637',
         });
         create.mockRejectedValue(new Error('HTTP 500'));
 
@@ -144,6 +192,7 @@ describe('HomePage recommendations', () => {
             'no_liked_books',
             /Completed Readings rated 5 stars/i,
         ],
+        ['all_known', /already in your collection/i],
         ['failed', /could not be suggested this time/i],
     ] as const)('explains the empty list when the state is %s', async (state, copy) => {
         recommendations.mockResolvedValue({ state, recommendations: [] });

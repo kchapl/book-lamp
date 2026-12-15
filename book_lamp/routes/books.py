@@ -466,9 +466,13 @@ def api_create_book():
         try:
             storage.add_to_reading_list(existing["id"])
         except Exception as exc:
+            # The caller asked for the Book to be queued, so a queue that did
+            # not happen is a failed request: answering success would tell the
+            # reader it is on the list when it is not.
             current_app.logger.warning(
                 f"api_create_book: reading-list add failed for existing book {existing['id']}: {exc}"
             )
+            return jsonify({"error": "Could not add the book to your Reading List"}), 500
         return jsonify(existing), 200
 
     if title and authors:
@@ -561,7 +565,10 @@ def api_create_book():
     try:
         storage.add_to_reading_list(created["id"])
     except Exception as exc:
+        # The Book exists, but the queue the caller asked for does not, so the
+        # request failed. Asking again finds the Book and queues it.
         current_app.logger.warning(f"api_create_book: add_to_reading_list failed for book {created['id']}: {exc}")
+        return jsonify({"error": "Could not add the book to your Reading List"}), 500
 
     return jsonify(created), 201
 

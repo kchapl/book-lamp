@@ -64,7 +64,12 @@ export interface Recommendation {
 }
 
 /** Why the recommendation list is empty, as the route reports it. */
-export type RecommendationState = 'ok' | 'not_configured' | 'no_liked_books' | 'failed';
+export type RecommendationState =
+    | 'ok'
+    | 'not_configured'
+    | 'no_liked_books'
+    | 'all_known'
+    | 'failed';
 
 export interface Reading {
     id: number;

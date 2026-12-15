@@ -22,6 +22,16 @@ test('the home page says why there are no recommendations', async ({ page }) => 
 test('a recommendation can be added to the reading list', async ({ page }) => {
     // The provider is a live call, so the answer is supplied here; adding the
     // Book is the real journey and uses the app's own create path.
+    await page.route('**/api/books/lookup**', (route) =>
+        route.fulfill({
+            json: {
+                title: 'The Kraken Wakes',
+                authors: ['John Wyndham'],
+                isbn13: '9780722180976',
+                publisher: 'Michael Joseph',
+            },
+        })
+    );
     await page.route('**/api/recommendations', (route) =>
         route.fulfill({
             json: {

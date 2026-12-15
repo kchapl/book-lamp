@@ -15,7 +15,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.authors import identity
+from book_lamp.utils.authors import identity, parse
 from book_lamp.utils.books import full_title, normalize_isbn, title_parts_key
 
 logger = logging.getLogger(__name__)
@@ -33,6 +33,9 @@ MAX_LIKED_BOOKS = 5
 #: is rather than reading as a section that has not finished loading.
 STATE_OK = "ok"
 STATE_NO_LIKED_BOOKS = "no_liked_books"
+#: Every suggestion was a Book the reader already has. That is a healthy answer,
+#: not a failure, so the page says so rather than reading as an error.
+STATE_ALL_KNOWN = "all_known"
 STATE_FAILED = "failed"
 
 
@@ -111,7 +114,7 @@ def _credited_authors(record: Dict[str, Any]) -> set[str]:
     A stored Book keeps its Authors as a list; the model's answer names one. An
     empty set means the record does not say who wrote it.
     """
-    names = record.get("authors") or [record.get("author")]
+    names = record.get("authors") or parse(str(record.get("author") or ""))
     return {identity(str(name)) for name in names if str(name or "").strip()}
 
 
@@ -196,7 +199,7 @@ def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
     storage.save_recommendations(recs)
     if not unknown:
         logger.info("Every recommendation was already in the reader's collection.")
-        return Recommendations([], STATE_FAILED)
+        return Recommendations([], STATE_ALL_KNOWN)
     if len(unknown) < len(recs):
         logger.info(f"Dropped {len(recs) - len(unknown)} recommendation(s) already in the reader's collection.")
 
@@ -218,7 +221,7 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
     cached = exclude_known_books(storage, cached_all)
     if not _is_cache_stale(cached_all):
         logger.debug("Returning fresh cached recommendations.")
-        return Recommendations(cached, STATE_OK if cached else STATE_FAILED)
+        return Recommendations(cached, STATE_OK if cached else STATE_ALL_KNOWN)
 
     logger.info("Recommendations are stale or missing — refreshing.")
     fresh = refresh_recommendations(storage, llm_client)

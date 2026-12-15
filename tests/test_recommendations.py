@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 from book_lamp.services.recommendations import (
     CACHE_TTL_DAYS,
+    STATE_ALL_KNOWN,
     STATE_FAILED,
     STATE_NO_LIKED_BOOKS,
     STATE_OK,
@@ -178,7 +179,7 @@ def test_a_book_in_the_reading_history_is_not_recommended():
     storage.save_recommendations.assert_called_once_with([known, unknown])
 
 
-def test_refresh_says_failed_when_every_answer_is_already_known():
+def test_refresh_says_every_answer_is_already_known():
     books = [
         {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
         {"id": 2, "title": "Dune", "author": "Frank Herbert"},
@@ -191,7 +192,7 @@ def test_refresh_says_failed_when_every_answer_is_already_known():
     result = refresh_recommendations(storage, llm)
 
     assert result.books == []
-    assert result.state == STATE_FAILED
+    assert result.state == STATE_ALL_KNOWN
     # The answer is cached even so, or the next page load asks again.
     storage.save_recommendations.assert_called_once_with([known])
 
@@ -327,7 +328,7 @@ def test_a_fresh_cache_of_only_known_books_is_not_asked_again():
     result = get_or_refresh_recommendations(storage, llm)
 
     assert result.books == []
-    assert result.state == STATE_FAILED
+    assert result.state == STATE_ALL_KNOWN
     llm.generate_recommendations.assert_not_called()
 
 

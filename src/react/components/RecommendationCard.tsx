@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { createBook } from '../services/api';
+import { createBook, lookupISBN } from '../services/api';
 import { useRefreshCollection } from '../hooks/useCollectionRevision';
 import { Button } from '../ui';
 import type { Recommendation } from '../types';
@@ -15,6 +15,10 @@ interface RecommendationCardProps {
  * open. Adding it is what turns it into one: the create path queues the Book,
  * which is how the reader says they mean to read it.
  */
+/** The main title, without a subtitle, folded for comparison. */
+const mainTitle = (title: string): string =>
+    title.split(':')[0].split(' - ')[0].trim().toLowerCase();
+
 const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation }) => {
     const { title, author, isbn13, justification } = recommendation;
     const [adding, setAdding] = useState(false);
@@ -26,7 +30,20 @@ const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation 
         setAdding(true);
         setError(null);
         try {
-            await createBook({ title, author, isbn: isbn13 });
+            // The ISBN names the edition, so its record is the Book: the model's
+            // title is only a suggestion, and a record that names a different
+            // work means the ISBN is not this Book's. The record also carries
+            // the cover, publisher, year and subjects the suggestion does not,
+            // so the Book is created whole rather than as a bare title.
+            const record = await lookupISBN(isbn13);
+            if (!record) {
+                throw new Error(`no record for ISBN ${isbn13}`);
+            }
+            if (mainTitle(record.title) !== mainTitle(title)) {
+                setError(`ISBN ${isbn13} belongs to a different book, so “${title}” was not added.`);
+                return;
+            }
+            await createBook({ ...record, id: undefined, isbn: isbn13 });
             setAdded(true);
             refreshCollection();
         } catch (err) {
