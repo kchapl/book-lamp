@@ -252,9 +252,45 @@ def test_another_volume_in_the_same_series_is_still_recommended():
     assert exclude_known_books(storage, [sequel]) == [sequel]
 
 
+def test_an_owned_book_without_a_subtitle_hides_an_edition_that_has_one():
+    """An empty subtitle is unknown, not a different work."""
+    books = [{"id": 1, "title": "Dune", "author": "Frank Herbert"}]
+    storage = _make_storage(books=books)
+    edition = _recommendation(
+        title="Dune: Book One of the Dune Chronicles",
+        author="Frank Herbert",
+        isbn13="9780593099322",
+    )
+
+    assert exclude_known_books(storage, [edition]) == []
+
+
+def test_a_different_author_under_the_same_title_is_still_recommended():
+    """A title alone does not name a work: two people can write a ``Home``."""
+    books = [{"id": 1, "title": "Home", "author": "Marilynne Robinson"}]
+    storage = _make_storage(books=books)
+    other = _recommendation(title="Home", author="Toni Morrison", isbn13="9780307594006")
+
+    assert exclude_known_books(storage, [other]) == [other]
+
+
+def test_the_same_author_under_the_same_title_is_not_recommended():
+    """The Author agrees, so the title names a Book the reader has."""
+    books = [{"id": 1, "title": "Home", "author": "Marilynne Robinson"}]
+    storage = _make_storage(books=books)
+    edition = _recommendation(title="Home", author="Marilynne Robinson", isbn13="9780374533557")
+
+    assert exclude_known_books(storage, [edition]) == []
+
+
 def test_a_fresh_cache_drops_a_book_the_reader_has_since_added():
     cached = [
-        _recommendation(title="The Kraken Wakes", isbn13="9780722180976", created_at=_fresh_ts()),
+        _recommendation(
+            title="The Kraken Wakes",
+            author="John Wyndham",
+            isbn13="9780722180976",
+            created_at=_fresh_ts(),
+        ),
         _recommendation(title="Foundation", created_at=_fresh_ts()),
     ]
     books = [{"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"}]
@@ -268,7 +304,14 @@ def test_a_fresh_cache_drops_a_book_the_reader_has_since_added():
 
 
 def test_a_cache_of_only_known_books_is_regenerated():
-    cached = [_recommendation(title="The Kraken Wakes", isbn13="9780722180976", created_at=_fresh_ts())]
+    cached = [
+        _recommendation(
+            title="The Kraken Wakes",
+            author="John Wyndham",
+            isbn13="9780722180976",
+            created_at=_fresh_ts(),
+        )
+    ]
     books = [
         {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
         {"id": 2, "title": "Dune", "author": "Frank Herbert"},

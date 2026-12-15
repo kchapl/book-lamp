@@ -114,6 +114,19 @@ def title_key(title: object, subtitle: object = None) -> str:
     return (normalise_provider_title(full_title(str(title or ""), str(subtitle or ""))) or "").casefold()
 
 
+def title_parts_key(title: object, subtitle: object = None) -> tuple[str, str]:
+    """A work's main title and subtitle as keys, with either part possibly empty.
+
+    Storage keeps a title and its subtitle apart, but a provider's answer may
+    still carry ``Foo: Bar`` as its title with no subtitle of its own. The pair
+    is read the shared way before comparing, so a combined title and a stored
+    main title reach the same key. Every comparison of two works goes through
+    here, so the author page and the recommendations cannot drift apart.
+    """
+    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
+    return title_key(main), title_key(second)
+
+
 def normalize_isbn(isbn: str) -> str:
     """Remove hyphens and other non-digit characters from ISBN, preserving final 'X'."""
     if not isbn:

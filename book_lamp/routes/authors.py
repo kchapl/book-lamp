@@ -6,22 +6,10 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.services.book_lookup import lookup_books_by_author
 from book_lamp.services.storage_factory import get_storage, is_test_mode
 from book_lamp.utils.authors import matches
-from book_lamp.utils.books import normalise_title_pair, title_key
+from book_lamp.utils.books import title_key, title_parts_key
 from book_lamp.utils.publishers import normalize_publisher, publisher_slug
 
 authors_bp = Blueprint("authors", __name__)
-
-
-def _title_parts(title: object, subtitle: object) -> tuple[str, str]:
-    """A result's main title and subtitle as storage would hold them.
-
-    Storage keeps a title and its subtitle apart, but author lookup returns a
-    provider's title untouched, so a result may still carry ``Foo: Bar`` as its
-    title with no subtitle of its own. The pair is read the shared way before
-    comparing, or the combined key would never equal the stored main title.
-    """
-    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
-    return title_key(main), title_key(second)
 
 
 def _same_work(owned: dict, title: object, subtitle: object) -> bool:
@@ -35,10 +23,10 @@ def _same_work(owned: dict, title: object, subtitle: object) -> bool:
     therefore unknown, and only two non-empty subtitles that disagree make two
     works.
     """
-    main_title, result_subtitle = _title_parts(title, subtitle)
+    main_title, result_subtitle = title_parts_key(title, subtitle)
     if not main_title:
         return False
-    owned_main, owned_subtitle = _title_parts(owned.get("title"), owned.get("subtitle"))
+    owned_main, owned_subtitle = title_parts_key(owned.get("title"), owned.get("subtitle"))
     if owned_main != main_title:
         return False
     return not owned_subtitle or not result_subtitle or owned_subtitle == result_subtitle

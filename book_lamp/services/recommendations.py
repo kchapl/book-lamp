@@ -15,7 +15,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.books import full_title, normalise_title_pair, normalize_isbn, title_key
+from book_lamp.utils.authors import identity
+from book_lamp.utils.books import full_title, normalize_isbn, title_parts_key
 
 logger = logging.getLogger(__name__)
 
@@ -104,10 +105,35 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
-def _work_keys(title: object, subtitle: object = None) -> tuple[str, str]:
-    """A work's main title and subtitle as keys, with either part possibly empty."""
-    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
-    return title_key(main), title_key(second)
+def _credited_authors(record: Dict[str, Any]) -> set[str]:
+    """The Authors a Book or a suggestion credits, folded to the identity rule.
+
+    A stored Book keeps its Authors as a list; the model's answer names one. An
+    empty set means the record does not say who wrote it.
+    """
+    names = record.get("authors") or [record.get("author")]
+    return {identity(str(name)) for name in names if str(name or "").strip()}
+
+
+def _same_work(subtitle: str, authors: set[str], owned: tuple[str, set[str]]) -> bool:
+    """Whether a suggestion names a work the reader already has.
+
+    An empty subtitle is unknown, not a different work: a Book stored without
+    one does not say which volume it is, so an owned ``Dune`` must not reappear
+    as ``Dune`` / ``Book One of the Dune Chronicles``. Only two subtitles that
+    are both stated and disagree make two volumes.
+
+    A title alone does not name a work either: ``Home`` by Marilynne Robinson
+    and ``Home`` by Toni Morrison are two Books. An Author missing on either
+    side is no evidence of a difference, so only two stated, different Authors
+    keep the suggestion.
+    """
+    owned_subtitle, owned_authors = owned
+    if owned_subtitle and subtitle and owned_subtitle != subtitle:
+        return False
+    if authors and owned_authors and not (authors & owned_authors):
+        return False
+    return True
 
 
 def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -116,35 +142,30 @@ def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> 
     The prompt asks the model not to name a Book that is already read or
     queued, but a model's answer is not a guarantee. Matching the answer against
     the collection here is what makes the promise true: an ISBN names the
-    edition, and the title names the work. A suggestion that names only the main
-    title matches an edition the reader has with a subtitle; a suggestion that
-    names a subtitle matches only that same volume, so the next book in a series
-    is still recommended.
+    edition, and the title with its Author names the work. A suggestion that
+    names only the main title matches an edition the reader has with a subtitle;
+    a suggestion that names a subtitle matches only that same volume, so the
+    next book in a series is still recommended.
     """
     known_isbns: set[str] = set()
-    known_main_titles: set[str] = set()
-    known_subtitles: dict[str, set[str]] = {}
+    known_works: dict[str, list[tuple[str, set[str]]]] = {}
     for book in storage.get_all_books():
         isbn = normalize_isbn(str(book.get("isbn13") or ""))
         if isbn:
             known_isbns.add(isbn)
-        main, subtitle = _work_keys(book.get("title"), book.get("subtitle"))
+        main, subtitle = title_parts_key(book.get("title"), book.get("subtitle"))
         if not main:
             continue
-        known_main_titles.add(main)
-        if subtitle:
-            known_subtitles.setdefault(main, set()).add(subtitle)
+        known_works.setdefault(main, []).append((subtitle, _credited_authors(book)))
 
     kept: List[Dict[str, Any]] = []
     for recommendation in recommendations:
         isbn = normalize_isbn(str(recommendation.get("isbn13") or ""))
         if isbn and isbn in known_isbns:
             continue
-        main, subtitle = _work_keys(recommendation.get("title"))
-        if subtitle:
-            if subtitle in known_subtitles.get(main, set()):
-                continue
-        elif main in known_main_titles:
+        main, subtitle = title_parts_key(recommendation.get("title"), recommendation.get("subtitle"))
+        authors = _credited_authors(recommendation)
+        if any(_same_work(subtitle, authors, owned) for owned in known_works.get(main, [])):
             continue
         kept.append(recommendation)
     return kept
