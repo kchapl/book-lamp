@@ -621,6 +621,11 @@ def test_a_refused_answer_gives_its_connection_back(monkeypatch):
     assert closed == [True]
 
 
+def test_the_budget_holds_a_full_request_for_each_provider_and_the_fallback():
+    """The numbers the allocation is built from, so a change to one is seen."""
+    assert lookup_module.SEARCH_BUDGET_SECONDS >= 2 * lookup_module.PROVIDER_TIMEOUT_SECONDS + 8.0
+
+
 def test_a_slow_title_search_keeps_time_for_the_author_search(monkeypatch):
     """A provider gets its own timeout, and the last one still gets time."""
     now = [1000.0]
