@@ -1377,8 +1377,10 @@ describe('AddBookPage feedback', () => {
         await waitFor(() =>
             expect(screen.getByText(/could not look up that isbn/i)).toBeInTheDocument()
         );
-        // The scroll waits for the page to settle, so it can land a tick later.
-        await waitFor(() => expect(scroll).toHaveBeenCalledTimes(2));
+        // The reveal effect runs after the commit that shows the error, so one
+        // flush of pending effects brings the scroll in.
+        await act(async () => {});
+        expect(scroll).toHaveBeenCalledTimes(2);
 
         Element.prototype.scrollIntoView = original;
     });

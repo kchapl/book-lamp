@@ -121,12 +121,7 @@ def _redact_api_key(message: str) -> str:
 
 
 class _Answer:
-    """A provider's answer, with its body read inside the search budget.
-
-    ``requests.Response`` keeps the body in private attributes, and setting
-    those would tie this code to one requests version. The bytes read are kept
-    here instead, and parsed when the caller asks for them.
-    """
+    """A provider's answer read inside the search budget, parsed on demand."""
 
     def __init__(self, status_code: int, body: bytes) -> None:
         self.status_code = status_code
@@ -157,13 +152,12 @@ _AnswerT = TypeVar("_AnswerT")
 def _before_deadline(call: Callable[[], _AnswerT], deadline: Optional[float]) -> _AnswerT:
     """Run one provider call, and stop waiting when the deadline passes.
 
-    ``requests`` times the connect and each read separately, so its own timeout
-    cannot bound a whole call: a provider can spend the budget on a connect and
-    then spend it again on the body. The call runs in a worker thread and the
-    caller waits only until the deadline, which is the elapsed time the worker
-    allows. A worker still running is left to end on its own socket timeout, so
-    it lives at most the time it was given, and the answer it then returns is
-    closed rather than left holding its connection.
+    ``requests`` times the connect and each read separately, so the call runs
+    in a worker thread and the caller waits only until the deadline. The shared
+    Session is only read here: its headers are set once when it is built, and
+    urllib3's connection pool is thread-safe, so a worker that outlives its
+    caller shares it safely. Such a worker ends on its own socket timeout, and
+    the answer it then returns is closed.
     """
     if deadline is None:
         return call()
@@ -207,13 +201,8 @@ def _before_deadline(call: Callable[[], _AnswerT], deadline: Optional[float]) ->
 def _read_answer_before_deadline(response: requests.Response, deadline: float) -> _Answer:
     """Read a streamed answer, and give up when the search deadline passes.
 
-    ``timeout`` bounds how long one read may wait, not the whole body: a
-    provider that sends a byte just often enough never times out, and the
-    request then runs on past the time the worker waiting for it allows.
-    Counting the deadline on every chunk is what keeps a slow answer inside
-    the budget. The deadline is checked before the body too: a connection and
-    its headers can spend the whole budget on their own, and reading the body
-    after that would run past the time the worker allows.
+    ``timeout`` bounds one read, not the whole body, so the deadline is checked
+    before the body and on every chunk.
     """
     if time.monotonic() > deadline:
         response.close()
