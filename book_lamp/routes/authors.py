@@ -6,30 +6,10 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.services.book_lookup import lookup_books_by_author
 from book_lamp.services.storage_factory import get_storage, is_test_mode
 from book_lamp.utils.authors import matches
-from book_lamp.utils.books import title_key, title_parts_key
+from book_lamp.utils.books import same_work, title_key, work_key
 from book_lamp.utils.publishers import normalize_publisher, publisher_slug
 
 authors_bp = Blueprint("authors", __name__)
-
-
-def _same_work(owned: dict, title: object, subtitle: object) -> bool:
-    """Whether a search result names a work the reader already has.
-
-    A title and its subtitle name one work, so two editions of different works
-    under one main title stay apart. But a Book stored without a subtitle does
-    not say which work it is either, and author lookup supplies whatever
-    subtitle an edition carries: an owned ``Dune`` must not reappear as unread
-    beside ``Dune`` / ``Book One of the Dune Chronicles``. An empty subtitle is
-    therefore unknown, and only two non-empty subtitles that disagree make two
-    works.
-    """
-    main_title, result_subtitle = title_parts_key(title, subtitle)
-    if not main_title:
-        return False
-    owned_main, owned_subtitle = title_parts_key(owned.get("title"), owned.get("subtitle"))
-    if owned_main != main_title:
-        return False
-    return not owned_subtitle or not result_subtitle or owned_subtitle == result_subtitle
 
 
 @authors_bp.route("/api/author/<path:author_slug>", methods=["GET"])
@@ -83,7 +63,7 @@ def api_author_page(author_slug: str):
                 isbn = (ext_book.get("isbn13") or "").replace("-", "").replace(" ", "")
                 if isbn and isbn in owned_isbns:
                     continue
-                if any(_same_work(book, ext_book.get("title"), ext_book.get("subtitle")) for book in author_books):
+                if any(same_work(work_key(book), work_key(ext_book)) for book in author_books):
                     continue
                 norm_title = title_key(ext_book.get("title"), ext_book.get("subtitle"))
                 if norm_title in seen_external_titles:

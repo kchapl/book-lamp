@@ -15,8 +15,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.authors import identity, parse
-from book_lamp.utils.books import full_title, normalize_isbn, title_parts_key
+from book_lamp.utils.books import WorkKey, full_title, normalize_isbn, same_work, work_key
 
 logger = logging.getLogger(__name__)
 
@@ -108,37 +107,6 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
-def _credited_authors(record: Dict[str, Any]) -> set[str]:
-    """The Authors a Book or a suggestion credits, folded to the identity rule.
-
-    A stored Book keeps its Authors as a list; the model's answer names one. An
-    empty set means the record does not say who wrote it.
-    """
-    names = record.get("authors") or parse(str(record.get("author") or ""))
-    return {identity(str(name)) for name in names if str(name or "").strip()}
-
-
-def _same_work(subtitle: str, authors: set[str], owned: tuple[str, set[str]]) -> bool:
-    """Whether a suggestion names a work the reader already has.
-
-    An empty subtitle is unknown, not a different work: a Book stored without
-    one does not say which volume it is, so an owned ``Dune`` must not reappear
-    as ``Dune`` / ``Book One of the Dune Chronicles``. Only two subtitles that
-    are both stated and disagree make two volumes.
-
-    A title alone does not name a work either: ``Home`` by Marilynne Robinson
-    and ``Home`` by Toni Morrison are two Books. An Author missing on either
-    side is no evidence of a difference, so only two stated, different Authors
-    keep the suggestion.
-    """
-    owned_subtitle, owned_authors = owned
-    if owned_subtitle and subtitle and owned_subtitle != subtitle:
-        return False
-    if authors and owned_authors and not (authors & owned_authors):
-        return False
-    return True
-
-
 def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Drop suggestions for Books the reader already has (pure).
 
@@ -151,24 +119,23 @@ def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> 
     next book in a series is still recommended.
     """
     known_isbns: set[str] = set()
-    known_works: dict[str, list[tuple[str, set[str]]]] = {}
+    known_works: dict[str, list[WorkKey]] = {}
     for book in storage.get_all_books():
         isbn = normalize_isbn(str(book.get("isbn13") or ""))
         if isbn:
             known_isbns.add(isbn)
-        main, subtitle = title_parts_key(book.get("title"), book.get("subtitle"))
-        if not main:
+        key = work_key(book)
+        if not key.main:
             continue
-        known_works.setdefault(main, []).append((subtitle, _credited_authors(book)))
+        known_works.setdefault(key.main, []).append(key)
 
     kept: List[Dict[str, Any]] = []
     for recommendation in recommendations:
         isbn = normalize_isbn(str(recommendation.get("isbn13") or ""))
         if isbn and isbn in known_isbns:
             continue
-        main, subtitle = title_parts_key(recommendation.get("title"), recommendation.get("subtitle"))
-        authors = _credited_authors(recommendation)
-        if any(_same_work(subtitle, authors, owned) for owned in known_works.get(main, [])):
+        key = work_key(recommendation)
+        if any(same_work(key, owned) for owned in known_works.get(key.main, [])):
             continue
         kept.append(recommendation)
     return kept

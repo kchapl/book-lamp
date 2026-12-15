@@ -9,13 +9,6 @@ interface RecommendationCardProps {
 }
 
 /**
- * A recommendation stated as itself, not as a Book.
- *
- * A recommendation is a Book the reader does not have, so it has no page to
- * open. Adding it is what turns it into one: the create path queues the Book,
- * which is how the reader says they mean to read it.
- */
-/**
  * Whether a provider's title names a book the suggestion clearly does not.
  *
  * A guard, not the work-comparison rule the API owns: it refuses only when the
@@ -34,6 +27,13 @@ const clearlyAnotherBook = (recordTitle: string, suggestedTitle: string): boolea
     return ![...words(recordTitle)].some((word) => suggested.has(word));
 };
 
+/**
+ * A recommendation stated as itself, not as a Book.
+ *
+ * A recommendation is a Book the reader does not have, so it has no page to
+ * open. Adding it is what turns it into one: the create path queues the Book,
+ * which is how the reader says they mean to read it.
+ */
 const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation }) => {
     const { title, author, isbn13, justification } = recommendation;
     const [adding, setAdding] = useState(false);

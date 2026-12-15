@@ -4,6 +4,8 @@ import re
 from collections.abc import Mapping
 from typing import Any, NamedTuple, Optional
 
+from book_lamp.utils.authors import identity, parse
+
 
 def cover_is_blank(value: object) -> bool:
     """Whether a stored cover value counts as no cover at all."""
@@ -125,6 +127,81 @@ def title_parts_key(title: object, subtitle: object = None) -> tuple[str, str]:
     """
     main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
     return title_key(main), title_key(second)
+
+
+#: Words that describe an edition rather than a volume. Two editions of one
+#: work can carry different ones, so they do not make two works.
+_EDITION_WORDS = frozenset(
+    {
+        "abridged",
+        "annotated",
+        "anniversary",
+        "complete",
+        "deluxe",
+        "edition",
+        "expanded",
+        "illustrated",
+        "novel",
+        "revised",
+        "translated",
+        "unabridged",
+        "updated",
+    }
+)
+
+
+def _names_a_volume(subtitle: str) -> bool:
+    """Whether a subtitle names a volume rather than describing an edition."""
+    words = set(re.split(r"[^a-z0-9]+", subtitle.lower()))
+    return not (words & _EDITION_WORDS)
+
+
+class WorkKey(NamedTuple):
+    """A Book or a provider's answer as the key two works are compared by."""
+
+    main: str
+    subtitle: str
+    authors: frozenset[str]
+
+
+def credited_authors(record: Mapping[str, Any]) -> list[str]:
+    """The Authors a Book or a provider's answer credits, as names.
+
+    A stored Book keeps its Authors as a list; a provider's answer may name one
+    string that lists them, which is read the shared way.
+    """
+    names = record.get("authors") or parse(str(record.get("author") or ""))
+    return [str(name) for name in names if str(name or "").strip()]
+
+
+def work_key(record: Mapping[str, Any]) -> WorkKey:
+    """A Book or a provider's answer as the key two works are compared by."""
+    main, second = title_parts_key(record.get("title"), record.get("subtitle"))
+    return WorkKey(main, second, frozenset(identity(name) for name in credited_authors(record)))
+
+
+def same_work(one: WorkKey, other: WorkKey) -> bool:
+    """Whether two work keys name one work.
+
+    An empty subtitle is unknown, not a different work: a Book stored without
+    one does not say which volume it is, so an owned ``Dune`` must not reappear
+    as ``Dune`` / ``Book One of the Dune Chronicles``. Two subtitles that are
+    both stated and disagree make two volumes, unless one of them describes an
+    edition rather than a volume: ``Dune`` / ``Deluxe Edition`` and ``Dune`` /
+    ``Book One of the Dune Chronicles`` are one work.
+
+    A title alone does not name a work either: ``Home`` by Marilynne Robinson
+    and ``Home`` by Toni Morrison are two Books. An Author missing on either
+    side is no evidence of a difference.
+    """
+    if one.main != other.main:
+        return False
+    if one.subtitle and other.subtitle and one.subtitle != other.subtitle:
+        if _names_a_volume(one.subtitle) and _names_a_volume(other.subtitle):
+            return False
+    if one.authors and other.authors and not (one.authors & other.authors):
+        return False
+    return True
 
 
 def normalize_isbn(isbn: str) -> str:
