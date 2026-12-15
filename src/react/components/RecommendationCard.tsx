@@ -16,15 +16,9 @@ interface RecommendationCardProps {
  * difference never blocks a valid add.
  */
 const clearlyAnotherBook = (recordTitle: string, suggestedTitle: string): boolean => {
-    const words = (title: string) =>
-        new Set(
-            title
-                .toLowerCase()
-                .split(/[^a-z0-9]+/)
-                .filter((word) => word.length > 2)
-        );
-    const suggested = words(suggestedTitle);
-    return ![...words(recordTitle)].some((word) => suggested.has(word));
+    const words = (title: string) => title.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+    const suggested = new Set(words(suggestedTitle));
+    return !words(recordTitle).some((word) => suggested.has(word));
 };
 
 /**
@@ -51,14 +45,13 @@ const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation 
             // the cover, publisher, year and subjects the suggestion does not,
             // so the Book is created whole rather than as a bare title.
             const record = await lookupISBN(isbn13);
-            if (!record) {
-                throw new Error(`no record for ISBN ${isbn13}`);
-            }
-            if (clearlyAnotherBook(record.title, title)) {
+            if (record && clearlyAnotherBook(record.title, title)) {
                 setError(`ISBN ${isbn13} belongs to a different book, so “${title}” was not added.`);
                 return;
             }
-            await createBook({ ...record, id: undefined, isbn: isbn13 });
+            // Without a record the ISBN is still the Book's name: the create
+            // path finds the catalogue's copy or looks the ISBN up itself.
+            await createBook(record ? { ...record, id: undefined, isbn: isbn13 } : { isbn: isbn13 });
             setAdded(true);
             refreshCollection();
         } catch (err) {

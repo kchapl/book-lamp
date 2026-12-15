@@ -121,6 +121,62 @@ describe('HomePage recommendations', () => {
         expect(screen.queryByText('Add to Reading List')).not.toBeInTheDocument();
     });
 
+    it('adds a suggestion whose ISBN has no record by the ISBN alone', async () => {
+        recommendations.mockResolvedValue({
+            state: 'ok',
+            recommendations: [
+                {
+                    id: 266,
+                    title: 'Piranesi',
+                    author: 'Susanna Clarke',
+                    isbn13: '9781635575637',
+                    justification: 'A house that is not a house.',
+                },
+            ],
+        });
+        lookup.mockResolvedValue(null);
+        create.mockResolvedValue({ id: 249, title: 'Piranesi' });
+
+        renderPage();
+        await screen.findByText('Piranesi');
+
+        fireEvent.click(addButton());
+
+        // The catalogue may already hold the Book, so the ISBN is still sent.
+        await waitFor(() => expect(create).toHaveBeenCalledWith({ isbn: '9781635575637' }));
+        expect(await screen.findByText('Added to your reading list.')).toBeInTheDocument();
+    });
+
+    it('adds a suggestion whose title is a short word', async () => {
+        recommendations.mockResolvedValue({
+            state: 'ok',
+            recommendations: [
+                {
+                    id: 266,
+                    title: 'Us',
+                    author: 'David Nicholls',
+                    isbn13: '9780340897003',
+                    justification: 'You rated another Nicholls novel five stars.',
+                },
+            ],
+        });
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'Us',
+            authors: ['David Nicholls'],
+            isbn13: '9780340897003',
+        });
+        create.mockResolvedValue({ id: 249, title: 'Us' });
+
+        renderPage();
+        await screen.findByText('Us');
+
+        fireEvent.click(addButton());
+
+        await waitFor(() => expect(create).toHaveBeenCalled());
+        expect(await screen.findByText('Added to your reading list.')).toBeInTheDocument();
+    });
+
     it('does not add a suggestion whose ISBN names a different book', async () => {
         recommendations.mockResolvedValue({
             state: 'ok',
