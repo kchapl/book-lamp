@@ -150,10 +150,14 @@ _EDITION_WORDS = frozenset(
 )
 
 
-def _names_a_volume(subtitle: str) -> bool:
-    """Whether a subtitle names a volume rather than describing an edition."""
-    words = set(re.split(r"[^a-z0-9]+", subtitle.lower()))
-    return not (words & _EDITION_WORDS)
+def _volume_name(subtitle: str) -> str:
+    """A subtitle with its edition descriptors removed, as a comparable name.
+
+    ``Caliban's War: A Novel`` names the volume ``caliban's war``, and
+    ``Deluxe Edition`` names none at all.
+    """
+    words = [word for word in re.split(r"[^a-z0-9]+", subtitle.lower()) if word and word not in _EDITION_WORDS]
+    return " ".join(words)
 
 
 class WorkKey(NamedTuple):
@@ -197,7 +201,11 @@ def same_work(one: WorkKey, other: WorkKey) -> bool:
     if one.main != other.main:
         return False
     if one.subtitle and other.subtitle and one.subtitle != other.subtitle:
-        if _names_a_volume(one.subtitle) and _names_a_volume(other.subtitle):
+        one_volume = _volume_name(one.subtitle)
+        other_volume = _volume_name(other.subtitle)
+        # A subtitle that only describes an edition names no volume, so it
+        # cannot disagree with another edition's description.
+        if one_volume and other_volume and one_volume != other_volume:
             return False
     if one.authors and other.authors and not (one.authors & other.authors):
         return False

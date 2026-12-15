@@ -15,7 +15,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.books import WorkKey, full_title, normalize_isbn, same_work, work_key
+from book_lamp.utils.books import WorkKey, full_title, isbn10_to_isbn13, normalize_isbn, same_work, work_key
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +107,14 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
+def _isbn13(value: object) -> str:
+    """An ISBN as ISBN-13, so the 10-digit and 13-digit forms of one edition meet."""
+    isbn = normalize_isbn(str(value or ""))
+    if len(isbn) == 10:
+        return isbn10_to_isbn13(isbn) or isbn
+    return isbn
+
+
 def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Drop suggestions for Books the reader already has (pure).
 
@@ -121,7 +129,7 @@ def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> 
     known_isbns: set[str] = set()
     known_works: dict[str, list[WorkKey]] = {}
     for book in storage.get_all_books():
-        isbn = normalize_isbn(str(book.get("isbn13") or ""))
+        isbn = _isbn13(book.get("isbn13"))
         if isbn:
             known_isbns.add(isbn)
         key = work_key(book)
@@ -131,7 +139,7 @@ def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> 
 
     kept: List[Dict[str, Any]] = []
     for recommendation in recommendations:
-        isbn = normalize_isbn(str(recommendation.get("isbn13") or ""))
+        isbn = _isbn13(recommendation.get("isbn13"))
         if isbn and isbn in known_isbns:
             continue
         key = work_key(recommendation)
