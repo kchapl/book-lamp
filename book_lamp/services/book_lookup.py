@@ -3,8 +3,9 @@ import json
 import logging
 import os
 import re
+import threading
 import time
-from typing import Any, Callable, Collection, Dict, List, Optional, Union
+from typing import Any, Callable, Collection, Dict, List, Optional, TypeVar, Union, cast
 
 import requests
 
@@ -126,6 +127,52 @@ class _Answer:
         return json.loads(self._body)
 
 
+def _provider_deadline(deadline: float, index: int, count: int) -> float:
+    """The deadline for one provider: an equal share of the time still left.
+
+    Sharing what is left, rather than a fixed slice of the total, keeps the
+    lookups after this one from being starved by the time it did not use.
+    """
+    now = time.monotonic()
+    return now + max(0.0, deadline - now) / (count - index)
+
+
+_AnswerT = TypeVar("_AnswerT")
+
+
+def _before_deadline(call: Callable[[], _AnswerT], deadline: Optional[float]) -> _AnswerT:
+    """Run one provider call, and stop waiting when the deadline passes.
+
+    ``requests`` times the connect and each read separately, so its own timeout
+    cannot bound a whole call: a provider can spend the budget on a connect and
+    then spend it again on the body. The call runs in a worker thread and the
+    caller waits only until the deadline, which is the elapsed time the worker
+    allows. A worker still running is left to end on its own socket timeout.
+    """
+    if deadline is None:
+        return call()
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise requests.Timeout("book search budget exhausted")
+
+    outcome: Dict[str, Any] = {}
+
+    def run() -> None:
+        try:
+            outcome["answer"] = call()
+        except BaseException as error:  # handed back to the caller that waits
+            outcome["error"] = error
+
+    worker = threading.Thread(target=run, daemon=True)
+    worker.start()
+    worker.join(remaining)
+    if worker.is_alive():
+        raise requests.Timeout("book search budget exhausted")
+    if "error" in outcome:
+        raise outcome["error"]
+    return cast(_AnswerT, outcome["answer"])
+
+
 def _read_answer_before_deadline(response: requests.Response, deadline: float) -> _Answer:
     """Read a streamed answer, and give up when the search deadline passes.
 
@@ -175,14 +222,17 @@ def _get_with_retry(
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             raise error
-        # An attempt gets all the time that is left. Halving it cut off a
-        # provider that answered inside its budget, and the deadline is counted
-        # across the connect, the headers and every chunk below, so a slow
-        # attempt still cannot run past it.
+        # An attempt gets all the time that is left, so a provider that answers
+        # inside its budget is not cut off. The deadline is enforced around the
+        # whole call, connect and body alike, so a slow attempt cannot run past
+        # it either.
         attempt_timeout = timeout if remaining is None else min(timeout, remaining)
         streamed = deadline is not None
         try:
-            response = session.get(url, params=params, timeout=attempt_timeout, stream=streamed)
+            response = _before_deadline(
+                lambda: session.get(url, params=params, timeout=attempt_timeout, stream=streamed),
+                deadline,
+            )
         except requests.RequestException as e:
             error = e
         else:
@@ -197,7 +247,13 @@ def _get_with_retry(
                     raise requests.HTTPError(f"HTTP {response.status_code}")
                 if deadline is None:
                     return response
-                return _read_answer_before_deadline(response, deadline)
+                try:
+                    return _before_deadline(lambda: _read_answer_before_deadline(response, deadline), deadline)
+                except requests.Timeout:
+                    # The body was still arriving at the deadline, so the
+                    # connection it holds is given back here.
+                    response.close()
+                    raise
             error = requests.HTTPError(f"HTTP {response.status_code}")
             response.close()
 
@@ -907,10 +963,7 @@ def search_books_by_title_author(
     seen: set = set()
     finds = (_open_library_title_search, _google_books_title_search)
     for index, find in enumerate(finds):
-        # Share what is left with the lookups still to run, so the last one is
-        # not starved of the time the earlier ones did not use.
-        now = time.monotonic()
-        provider_deadline = now + max(0.0, deadline - now) / (len(finds) - index)
+        provider_deadline = _provider_deadline(deadline, index, len(finds))
         for candidate in find(cleaned_title, cleaned_author or None, deadline=provider_deadline):
             isbn = candidate.get("isbn13")
             if not isbn or isbn in seen:
@@ -965,11 +1018,7 @@ def search_books(query: str, limit: int = TITLE_SEARCH_LIMIT) -> List[Dict[str, 
     )
 
     for index, (lookup, matches_by_title) in enumerate(providers):
-        # Each lookup gets an equal share of what is left: retries cannot spend
-        # the time reserved for the lookups after this one, and a quick answer
-        # leaves more for them (the author lookup is the last to run).
-        now = time.monotonic()
-        provider_deadline = now + max(0.0, deadline - now) / (len(providers) - index)
+        provider_deadline = _provider_deadline(deadline, index, len(providers))
         try:
             results = lookup(provider_deadline)
         except Exception as e:

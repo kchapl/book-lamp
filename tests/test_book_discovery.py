@@ -4,6 +4,7 @@ External providers are stubbed throughout: the suite never calls them.
 """
 
 import json
+import time
 
 import pytest
 import requests
@@ -551,6 +552,22 @@ def test_an_attempt_gets_all_the_time_that_is_left(monkeypatch):
 
     assert seen["timeout"] == 5.0
     assert seen["stream"] is True
+
+
+def test_a_call_that_outlasts_the_deadline_is_abandoned():
+    """The deadline bounds the whole call, not one socket wait."""
+
+    class _Slow:
+        def get(self, *args, **kwargs):
+            time.sleep(0.5)
+            return _Response({"items": []})
+
+    started = time.monotonic()
+
+    with pytest.raises(requests.Timeout):
+        lookup_module._get_with_retry(_Slow(), "https://example.test", deadline=time.monotonic() + 0.05)
+
+    assert time.monotonic() - started < 0.4
 
 
 def test_an_answer_whose_headers_outlast_the_deadline_is_not_read(monkeypatch):
