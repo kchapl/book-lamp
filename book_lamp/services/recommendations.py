@@ -188,6 +188,8 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
 
     logger.info("Recommendations are stale or missing — refreshing.")
     fresh = refresh_recommendations(storage, llm_client)
-    if fresh.books or not cached:
+    # A refresh that answered "all known" is shown: the stale list it replaced is
+    # not what the model just said.
+    if fresh.books or fresh.state == STATE_ALL_KNOWN or not cached:
         return fresh
     return Recommendations(cached, STATE_OK)

@@ -197,13 +197,13 @@ def test_refresh_says_every_answer_is_already_known():
     storage.save_recommendations.assert_called_once_with([known])
 
 
-def test_a_book_on_the_reading_list_is_not_recommended():
+def test_a_book_with_no_reading_yet_is_not_recommended():
+    """A Book the reader has but has not started is still one they have."""
     books = [
         {"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"},
         {"id": 2, "title": "Dune", "author": "Frank Herbert"},
     ]
-    records = [{"book_id": 2, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
-    storage = _make_storage(books=books, records=records)
+    storage = _make_storage(books=books)
     queued = _recommendation(title="The Kraken Wakes", author="John Wyndham", isbn13="9780722180976")
 
     assert exclude_known_books(storage, [queued]) == []
@@ -305,6 +305,21 @@ def test_a_fresh_cache_drops_a_book_the_reader_has_since_added():
 
     assert [book["title"] for book in result.books] == ["Foundation"]
     llm.generate_recommendations.assert_not_called()
+
+
+def test_an_all_known_refresh_is_shown_instead_of_the_stale_cache():
+    """The model answered; the list it replaced is not that answer."""
+    cached = [_recommendation(title="Foundation", author="Isaac Asimov", created_at=_stale_ts())]
+    books = [{"id": 1, "title": "The Kraken Wakes", "author": "John Wyndham"}]
+    records = [{"book_id": 1, "status": "Completed", "rating": 5, "end_date": "2024-01-01"}]
+    known = _recommendation(title="The Kraken Wakes", author="John Wyndham", isbn13="9780722180976")
+    storage = _make_storage(books=books, records=records, cached_recs=cached)
+    llm = _make_llm(recs=[known])
+
+    result = get_or_refresh_recommendations(storage, llm)
+
+    assert result.books == []
+    assert result.state == STATE_ALL_KNOWN
 
 
 def test_a_fresh_cache_of_only_known_books_is_not_asked_again():
