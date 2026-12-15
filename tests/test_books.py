@@ -68,6 +68,22 @@ def test_add_book_success(mock_session_factory, authenticated_client):
     assert book["title"] == "Example Book"
 
 
+def test_books_list_carries_each_books_current_reading(authenticated_client):
+    """A Book card names its outcome without the page joining the Reading Log."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="9780306406157", title="Test Book", authors=["Test Author"])
+    storage.add_reading(book["id"], "In Progress", "2024-05-01")
+
+    resp = authenticated_client.get("/api/books")
+
+    assert resp.status_code == 200
+    [listed] = resp.get_json()["books"]
+    assert listed["latest_status"] == "In Progress"
+    assert listed["current_reading"]["start_date"] == "2024-05-01"
+    assert listed["current_reading"]["end_date"] is None
+    assert listed["reading_count"] == 1
+
+
 def test_delete_book_success(authenticated_client):
     storage = get_storage()
     book = storage.add_book(isbn13="9780306406157", title="Test Book", authors=["Test Author"])

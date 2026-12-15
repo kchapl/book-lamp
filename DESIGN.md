@@ -16,9 +16,10 @@ The one thing the values cannot carry is the intent, so it leads.
 
 > **Material 3 mechanics, and a reading room.** The app is built from the same
 > parts as a modern Material product — tonal surfaces, elevation, state layers,
-> a shape scale, motion tokens. And the log is an exhibition: every book
+> a shape scale, motion tokens. And the collection is an exhibition: every Book
 > is an exhibit, mounted on a plinth with a wall label beside it, lit by the
-> lamp.
+> lamp. Readings is the ledger instead: one line per Reading, no mounts, because
+> it records what happened rather than what is on the shelf.
 
 ## How to use this file
 
@@ -43,6 +44,8 @@ what makes the UI specific rather than generic.
 | **Plinth** | The raised tonal panel an exhibit sits on (`surface-container-low`, elevation 1, brass hairline). |
 | **Placard** | The wall label: title in the display weight, author, then small-caps metadata rows. |
 | **Accession line** | The quiet metadata strip — year, ISBN, publisher — set in tabular figures. |
+| **Ledger** | The Readings page: month headings, one line per Reading, dates in a rail. |
+| **Duration badge** | How long a Reading took, ringed in a hairline — dashed while it is still open. |
 | **Condition chip** | Reading Status as a condition tag: Completed / In Progress / Abandoned. |
 | **The lamp** | Brand motif. Lamp green is the primary role; brass is the secondary rule/accent. |
 
@@ -212,7 +215,11 @@ Classes live in `book_lamp/static/css/components.css`.
 | Floating action button | `.fab`, `.fab-slot` | A screen's primary action; a pill that sticks to the foot of the page column. One per screen. |
 | Chip | `.chip`, `.status-badge` | Filter chips; condition chips add `.status-completed` / `.status-in-progress` / `.status-abandoned` / `.status-planned`. Uppercase `label-small` with a dot in `currentColor`. |
 | Field | `.field`, `.field-input`, `.field-label` | Labels above; neutral container, hairline border, primary focus ring. 48px minimum height. |
-| Exhibit | `.exhibit` | The book card. Plinth + framed cover + placard. |
+| Exhibit | `.exhibit` | A Book's mount: plinth + framed cover + placard (home, publisher, series, Reading List). |
+| Book card | `.book-card` | One card per Book on My Books: plinth + framed cover with the Reading's verdict in its corner, placard, then a hairline and how the Reading ended. |
+| Reading outcome | `.reading-stars`, `.reading-outcome` | The one verdict slot: stars for a rated finish, a condition chip while open or abandoned. |
+| Duration badge | `.duration-badge` | Length of a Reading; `.is-open` draws its ring dashed. |
+| Ledger | `.ledger`, `.ledger-row` | The Readings page: month heading, then a date rail, the Book and its author, and the verdict column. |
 | Placard | `.placard`, `.placard-row` | Wall-label metadata. |
 | Meter | `.meter`, `.meter-fill` | Status and rating bars. |
 | Panel | `.panel` | A tonal section mount on the Dashboard. |

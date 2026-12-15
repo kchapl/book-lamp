@@ -13,6 +13,7 @@ const EMPTY_STATES: Record<Exclude<RecommendationState, 'ok'>, string> = {
         'Recommendations are switched off: set LLM_API_KEY to have books suggested from what you rated.',
     no_liked_books:
         'Recommendations need a few Completed Readings rated 5 stars before there is anything to go on.',
+    all_known: 'Every book suggested is already in your collection.',
     failed: 'Books could not be suggested this time. Try again later.',
 };
 

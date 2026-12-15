@@ -6,54 +6,10 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.services.book_lookup import lookup_books_by_author
 from book_lamp.services.storage_factory import get_storage, is_test_mode
 from book_lamp.utils.authors import matches
-from book_lamp.utils.books import full_title, normalise_provider_title, normalise_title_pair
+from book_lamp.utils.books import same_work, title_key, work_key
 from book_lamp.utils.publishers import normalize_publisher, publisher_slug
 
 authors_bp = Blueprint("authors", __name__)
-
-
-def _title_key(title: object, subtitle: object = None) -> str:
-    """A Book's whole title as it reads, for comparing a result with a stored Book.
-
-    The stored title keeps the spelling the reader has; the comparison uses the
-    same tidy form the author search returns, so "Dune." and "Dune" are one
-    work and an owned Book does not reappear as unread over a full stop. The
-    subtitle is part of that name, so two editions of different works under one
-    main title do not collapse into one.
-    """
-    return (normalise_provider_title(full_title(str(title or ""), str(subtitle or ""))) or "").lower()
-
-
-def _title_parts(title: object, subtitle: object) -> tuple[str, str]:
-    """A result's main title and subtitle as storage would hold them.
-
-    Storage keeps a title and its subtitle apart, but author lookup returns a
-    provider's title untouched, so a result may still carry ``Foo: Bar`` as its
-    title with no subtitle of its own. The pair is read the shared way before
-    comparing, or the combined key would never equal the stored main title.
-    """
-    main, second = normalise_title_pair(str(title or ""), str(subtitle or ""))
-    return _title_key(main), _title_key(second)
-
-
-def _same_work(owned: dict, title: object, subtitle: object) -> bool:
-    """Whether a search result names a work the reader already has.
-
-    A title and its subtitle name one work, so two editions of different works
-    under one main title stay apart. But a Book stored without a subtitle does
-    not say which work it is either, and author lookup supplies whatever
-    subtitle an edition carries: an owned ``Dune`` must not reappear as unread
-    beside ``Dune`` / ``Book One of the Dune Chronicles``. An empty subtitle is
-    therefore unknown, and only two non-empty subtitles that disagree make two
-    works.
-    """
-    main_title, result_subtitle = _title_parts(title, subtitle)
-    if not main_title:
-        return False
-    owned_main, owned_subtitle = _title_parts(owned.get("title"), owned.get("subtitle"))
-    if owned_main != main_title:
-        return False
-    return not owned_subtitle or not result_subtitle or owned_subtitle == result_subtitle
 
 
 @authors_bp.route("/api/author/<path:author_slug>", methods=["GET"])
@@ -107,9 +63,9 @@ def api_author_page(author_slug: str):
                 isbn = (ext_book.get("isbn13") or "").replace("-", "").replace(" ", "")
                 if isbn and isbn in owned_isbns:
                     continue
-                if any(_same_work(book, ext_book.get("title"), ext_book.get("subtitle")) for book in author_books):
+                if any(same_work(work_key(book), work_key(ext_book)) for book in author_books):
                     continue
-                norm_title = _title_key(ext_book.get("title"), ext_book.get("subtitle"))
+                norm_title = title_key(ext_book.get("title"), ext_book.get("subtitle"))
                 if norm_title in seen_external_titles:
                     continue
                 ext_book["is_owned"] = False

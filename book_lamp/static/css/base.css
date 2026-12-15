@@ -470,17 +470,10 @@ button {
 }
 
 .recommendation-card {
-    display: block;
     padding: var(--bl-space-5);
     background-color: var(--md-sys-color-surface-container-high);
     border: 1px solid color-mix(in srgb, var(--md-sys-color-outline) 40%, transparent);
     border-radius: var(--md-sys-shape-corner-large);
-    color: inherit;
-    text-decoration: none;
-}
-
-a.recommendation-card:hover {
-    background-color: var(--md-sys-color-surface-container-highest);
 }
 
 .recommendation-title {
@@ -503,10 +496,19 @@ a.recommendation-card:hover {
     line-height: 1.5;
 }
 
-.recommendation-in-collection {
-    margin: var(--bl-space-3) 0 0;
+.recommendation-add {
+    margin-top: var(--bl-space-4);
+}
+
+.recommendation-added,
+.recommendation-unavailable {
+    margin: var(--bl-space-4) 0 0;
     color: var(--md-sys-color-primary);
     font-size: var(--md-sys-typescale-label-medium-size);
+}
+
+.recommendation-unavailable {
+    color: var(--md-sys-color-on-surface-variant);
 }
 
 .recommendations-note {

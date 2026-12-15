@@ -15,7 +15,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, NamedTuple
 
-from book_lamp.utils.books import full_title
+from book_lamp.utils.books import WorkKey, full_title, isbn10_to_isbn13, normalize_isbn, same_work, work_key
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,9 @@ MAX_LIKED_BOOKS = 5
 #: is rather than reading as a section that has not finished loading.
 STATE_OK = "ok"
 STATE_NO_LIKED_BOOKS = "no_liked_books"
+#: Every suggestion was a Book the reader already has. That is a healthy answer,
+#: not a failure, so the page says so rather than reading as an error.
+STATE_ALL_KNOWN = "all_known"
 STATE_FAILED = "failed"
 
 
@@ -104,6 +107,48 @@ def get_all_known_titles(storage: Any) -> List[str]:
     return [full_title(b["title"], b.get("subtitle")) for b in storage.get_all_books()]
 
 
+def _isbn13(value: object) -> str:
+    """An ISBN as ISBN-13, so the 10-digit and 13-digit forms of one edition meet."""
+    isbn = normalize_isbn(str(value or ""))
+    if len(isbn) == 10:
+        return isbn10_to_isbn13(isbn) or isbn
+    return isbn
+
+
+def exclude_known_books(storage: Any, recommendations: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Drop suggestions for Books the reader already has (pure).
+
+    The prompt asks the model not to name a Book that is already read or
+    queued, but a model's answer is not a guarantee. Matching the answer against
+    the collection here is what makes the promise true: an ISBN names the
+    edition, and the title with its Author names the work. A suggestion that
+    names only the main title matches an edition the reader has with a subtitle;
+    a suggestion that names a subtitle matches only that same volume, so the
+    next book in a series is still recommended.
+    """
+    known_isbns: set[str] = set()
+    known_works: dict[str, list[WorkKey]] = {}
+    for book in storage.get_all_books():
+        isbn = _isbn13(book.get("isbn13"))
+        if isbn:
+            known_isbns.add(isbn)
+        key = work_key(book)
+        if not key.main:
+            continue
+        known_works.setdefault(key.main, []).append(key)
+
+    kept: List[Dict[str, Any]] = []
+    for recommendation in recommendations:
+        isbn = _isbn13(recommendation.get("isbn13"))
+        if isbn and isbn in known_isbns:
+            continue
+        key = work_key(recommendation)
+        if any(same_work(key, owned) for owned in known_works.get(key.main, [])):
+            continue
+        kept.append(recommendation)
+    return kept
+
+
 def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
     """Regenerate and cache AI recommendations.
 
@@ -122,9 +167,17 @@ def refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
         logger.warning("LLM returned empty recommendations.")
         return Recommendations([], STATE_FAILED)
 
+    unknown = exclude_known_books(storage, recs)
+    # The cache holds the model's answer; the read path filters it.
     storage.save_recommendations(recs)
-    logger.info(f"Saved {len(recs)} fresh recommendation(s).")
-    return Recommendations(list(recs), STATE_OK)
+    if not unknown:
+        logger.info("Every recommendation was already in the reader's collection.")
+        return Recommendations([], STATE_ALL_KNOWN)
+    if len(unknown) < len(recs):
+        logger.info(f"Dropped {len(recs) - len(unknown)} recommendation(s) already in the reader's collection.")
+
+    logger.info(f"Saved {len(recs)} recommendation(s), {len(unknown)} of them new.")
+    return Recommendations(list(unknown), STATE_OK)
 
 
 def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendations:
@@ -133,13 +186,18 @@ def get_or_refresh_recommendations(storage: Any, llm_client: Any) -> Recommendat
     This is the primary entry point for the Flask route. A stale list that could
     not be refreshed is still shown, because the reasons in it do not expire.
     """
-    cached: List[Dict[str, Any]] = list(storage.get_recommendations())
-    if not _is_cache_stale(cached):
+    # The collection may have grown since the cache was written, so the cache is
+    # filtered on read. A fresh cache that filters to nothing is still fresh.
+    cached_all = list(storage.get_recommendations())
+    cached = exclude_known_books(storage, cached_all)
+    if not _is_cache_stale(cached_all):
         logger.debug("Returning fresh cached recommendations.")
-        return Recommendations(cached, STATE_OK)
+        return Recommendations(cached, STATE_OK if cached else STATE_ALL_KNOWN)
 
     logger.info("Recommendations are stale or missing — refreshing.")
     fresh = refresh_recommendations(storage, llm_client)
-    if fresh.books or not cached:
+    # A refresh that answered "all known" is shown: the stale list it replaced is
+    # not what the model just said.
+    if fresh.books or fresh.state == STATE_ALL_KNOWN or not cached:
         return fresh
     return Recommendations(cached, STATE_OK)

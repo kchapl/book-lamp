@@ -1,8 +1,7 @@
 """Tests for the /api/recommendations Flask route.
 
-The route answers with the list and a `state` saying why it is empty, and each
-recommendation carries the `book_id` the page needs to link to a Book it holds
-or to none.
+The route answers with the list and a `state` saying why it is empty. A Book the
+reader already has is never one of the recommendations.
 """
 
 from contextlib import contextmanager, nullcontext
@@ -87,11 +86,11 @@ def test_recommendations_returns_cached_recs(client, monkeypatch):
     llm.generate_recommendations.assert_not_called()
 
 
-def test_a_recommendation_links_only_to_a_book_in_the_collection(client, monkeypatch):
-    """`/books/266` was a recommendation, not a Book; the ISBN decides the link."""
+def test_a_book_the_reader_already_has_is_not_recommended(client, monkeypatch):
+    """A suggestion the reader has already logged must not come back from the cache."""
     monkeypatch.setenv("LLM_API_KEY", "test-key")
     storage = _authorise(app)
-    owned = storage.add_book(isbn13="9780553293357", title="Foundation", authors=["Isaac Asimov"])
+    storage.add_book(isbn13="9780553293357", title="Foundation", authors=["Isaac Asimov"])
 
     now = datetime.now(timezone.utc).isoformat()
     storage.recommendations = [
@@ -116,10 +115,8 @@ def test_a_recommendation_links_only_to_a_book_in_the_collection(client, monkeyp
     with _configured_llm():
         data = client.get("/api/recommendations").get_json()
 
-    held, unheld = data["recommendations"]
-    assert held["book_id"] == owned["id"]
-    assert unheld["book_id"] is None
-    assert unheld["justification"] == "It shares a mood with what you liked."
+    assert [recommendation["title"] for recommendation in data["recommendations"]] == ["A Book They Do Not Have"]
+    assert data["recommendations"][0]["justification"] == "It shares a mood with what you liked."
 
 
 def test_recommendations_say_they_need_liked_books(client, monkeypatch):
