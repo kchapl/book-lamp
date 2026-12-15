@@ -15,9 +15,24 @@ interface RecommendationCardProps {
  * open. Adding it is what turns it into one: the create path queues the Book,
  * which is how the reader says they mean to read it.
  */
-/** The main title, without a subtitle, folded for comparison. */
-const mainTitle = (title: string): string =>
-    title.split(':')[0].split(' - ')[0].trim().toLowerCase();
+/**
+ * Whether a provider's title names a book the suggestion clearly does not.
+ *
+ * A guard, not the work-comparison rule the API owns: it refuses only when the
+ * two titles share no word at all, so a subtitle, an article or a spelling
+ * difference never blocks a valid add.
+ */
+const clearlyAnotherBook = (recordTitle: string, suggestedTitle: string): boolean => {
+    const words = (title: string) =>
+        new Set(
+            title
+                .toLowerCase()
+                .split(/[^a-z0-9]+/)
+                .filter((word) => word.length > 2)
+        );
+    const suggested = words(suggestedTitle);
+    return ![...words(recordTitle)].some((word) => suggested.has(word));
+};
 
 const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation }) => {
     const { title, author, isbn13, justification } = recommendation;
@@ -39,7 +54,7 @@ const RecommendationCard: React.FC<RecommendationCardProps> = ({ recommendation 
             if (!record) {
                 throw new Error(`no record for ISBN ${isbn13}`);
             }
-            if (mainTitle(record.title) !== mainTitle(title)) {
+            if (clearlyAnotherBook(record.title, title)) {
                 setError(`ISBN ${isbn13} belongs to a different book, so “${title}” was not added.`);
                 return;
             }
