@@ -536,8 +536,8 @@ def test_an_answer_inside_the_deadline_is_read_in_full(monkeypatch):
     assert response.json() == {"docs": [{"title": "Dune"}]}
 
 
-def test_a_deadline_keeps_one_attempt_inside_the_budget(monkeypatch):
-    """requests times the connect and each read apart, so each gets half."""
+def test_an_attempt_gets_all_the_time_that_is_left(monkeypatch):
+    """A provider that answers inside its budget is not cut off at half of it."""
     seen = {}
 
     class _Recording:
@@ -549,8 +549,35 @@ def test_a_deadline_keeps_one_attempt_inside_the_budget(monkeypatch):
     monkeypatch.setattr(lookup_module.time, "monotonic", lambda: 1000.0)
     lookup_module._get_with_retry(_Recording(), "https://example.test", deadline=1005.0)
 
-    assert seen["timeout"] == 2.5
+    assert seen["timeout"] == 5.0
     assert seen["stream"] is True
+
+
+def test_an_answer_whose_headers_outlast_the_deadline_is_not_read(monkeypatch):
+    """The deadline counts the connect and the headers, not only the body."""
+    closed = []
+    now = [1000.0]
+
+    class _Late:
+        status_code = 200
+
+        def iter_content(self, chunk_size: int = 1):
+            yield b"{}"
+
+        def close(self) -> None:
+            closed.append(True)
+
+    class _LateSession:
+        def get(self, *args, **kwargs):
+            now[0] = 1000.6
+            return _Late()
+
+    monkeypatch.setattr(lookup_module.time, "monotonic", lambda: now[0])
+
+    with pytest.raises(requests.Timeout):
+        lookup_module._get_with_retry(_LateSession(), "https://example.test", deadline=1000.5)
+
+    assert closed == [True]
 
 
 def test_a_refused_answer_gives_its_connection_back(monkeypatch):

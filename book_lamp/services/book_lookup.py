@@ -133,8 +133,13 @@ def _read_answer_before_deadline(response: requests.Response, deadline: float) -
     provider that sends a byte just often enough never times out, and the
     request then runs on past the time the worker waiting for it allows.
     Counting the deadline on every chunk is what keeps a slow answer inside
-    the budget.
+    the budget. The deadline is checked before the body too: a connection and
+    its headers can spend the whole budget on their own, and reading the body
+    after that would run past the time the worker allows.
     """
+    if time.monotonic() > deadline:
+        response.close()
+        raise requests.Timeout("book search budget exhausted")
     chunks: List[bytes] = []
     for chunk in response.iter_content(chunk_size=8192):
         if time.monotonic() > deadline:
@@ -170,10 +175,11 @@ def _get_with_retry(
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             raise error
-        # requests times the connect and each read separately, so half of what
-        # is left for each keeps one attempt inside the deadline. The body is
-        # counted chunk by chunk below for the same reason.
-        attempt_timeout = timeout if remaining is None else min(timeout, remaining / 2)
+        # An attempt gets all the time that is left. Halving it cut off a
+        # provider that answered inside its budget, and the deadline is counted
+        # across the connect, the headers and every chunk below, so a slow
+        # attempt still cannot run past it.
+        attempt_timeout = timeout if remaining is None else min(timeout, remaining)
         streamed = deadline is not None
         try:
             response = session.get(url, params=params, timeout=attempt_timeout, stream=streamed)
