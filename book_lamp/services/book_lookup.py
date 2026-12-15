@@ -76,6 +76,9 @@ def _get_session() -> requests.Session:
     Open Library triples its rate limit (100 → 300 req/5 min) when a
     User-Agent header is provided. A session also reuses TCP connections
     for better performance when making many sequential requests.
+
+    Concurrent requests share it, including a worker that outlives its caller:
+    the headers are set once here and urllib3's connection pool is thread-safe.
     """
     global _session
     if _session is None:
@@ -226,15 +229,10 @@ def _get_with_retry(
 ) -> Union[requests.Response, _Answer]:
     """GET a provider URL, retrying the failures that might pass next time.
 
-    A 5xx or a connection that dropped is transient, so the request is tried
-    again after a short, growing pause. A 4xx — a 429 quota refusal included —
-    is the provider's answer, and asking again within the same search only
-    spends the pause and reaches the same refusal, so it is raised at once.
-
-    ``deadline`` is the ``time.monotonic()`` value by which the whole search
-    must be answered. A request is only retried when the pause and another
-    attempt still fit before it, and each attempt is cut down to the time left,
-    so a hung provider cannot spend the budget of the providers after it.
+    A 5xx or a dropped connection is retried after a growing pause; a 4xx is
+    the provider's answer and is raised at once. ``deadline`` is the
+    ``time.monotonic()`` value by which the search must be answered, and an
+    attempt only starts when the pause and the attempt still fit before it.
     """
     error: Exception = requests.Timeout("book search budget exhausted")
     attempt = 0
@@ -242,10 +240,8 @@ def _get_with_retry(
         remaining = None if deadline is None else deadline - time.monotonic()
         if remaining is not None and remaining <= 0:
             raise error
-        # An attempt gets all the time that is left, so a provider that answers
-        # inside its budget is not cut off. The deadline is enforced around the
-        # whole call, connect and body alike, so a slow attempt cannot run past
-        # it either.
+        # An attempt gets all the time that is left, and the deadline is
+        # enforced around the whole call.
         attempt_timeout = timeout if remaining is None else min(timeout, remaining)
         connect_timeout = attempt_timeout if remaining is None else min(CONNECT_TIMEOUT_SECONDS, attempt_timeout)
         streamed = deadline is not None
