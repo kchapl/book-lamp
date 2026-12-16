@@ -52,7 +52,43 @@ describe('Layout navigation', () => {
         expect(screen.queryByText(/^add book$/i)).not.toBeInTheDocument();
     });
 
-    it('marks My Books current on the Add Book page, which has no entry of its own', () => {
+    it('shows the navigation items in the agreed order with their labels and paths', () => {
+        const { container } = renderLayout();
+
+        const links = [...container.querySelectorAll('nav[aria-label="Primary"] .nav-links a')];
+
+        expect(links.map((link) => link.textContent?.trim())).toEqual([
+            'Home',
+            'Reading Log',
+            'Reading History',
+            'Reading List',
+            'Dashboard',
+        ]);
+        expect(links.map((link) => link.getAttribute('href'))).toEqual([
+            '/',
+            '/books',
+            '/history',
+            '/reading-list',
+            '/dashboard',
+        ]);
+    });
+
+    it('shows the same order and labels in the mobile menu', () => {
+        const { container } = renderLayout();
+
+        fireEvent.click(container.querySelector('.mobile-menu-toggle') as HTMLElement);
+
+        const links = [...container.querySelectorAll('nav[aria-label="Primary"] .nav-links.nav-open a')];
+        expect(links.map((link) => link.textContent?.trim())).toEqual([
+            'Home',
+            'Reading Log',
+            'Reading History',
+            'Reading List',
+            'Dashboard',
+        ]);
+    });
+
+    it('marks Reading Log current on the Add Book page, which has no entry of its own', () => {
         const { container } = renderLayout('/books/new');
 
         const current = container.querySelectorAll('nav[aria-label="Primary"] a[aria-current="page"]');
