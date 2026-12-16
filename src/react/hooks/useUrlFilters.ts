@@ -1,7 +1,7 @@
 /**
  * Filters kept in the query string.
  *
- * The books page and the Reading History both read several filters out of the URL and
+ * The Reading Log page and the Reading History both read several filters out of the URL and
  * write one back at a time, and both carried their own copy of that round trip.
  * The URL stays the source of truth; this is only the read/write seam.
  */

@@ -5,8 +5,8 @@ Book Lamp's MCP service lets the Gemini apps read a reading history directly: as
 storage, without a form and without an export. It is the same data the app
 shows, read by a model.
 
-The service is read-only. It can answer questions about the Reading History, one
-Book, or the collection; it cannot change anything. That is deliberate — see
+The service is read-only. It can answer questions about the Reading History or
+Books; it cannot change anything. That is deliberate — see
 `docs/adr/0004-an-mcp-server-reads-as-one-reader.md` for why the read path came
 first and the write path is still deferred.
 

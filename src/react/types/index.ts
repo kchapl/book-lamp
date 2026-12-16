@@ -157,9 +157,9 @@ export interface Stats {
 export interface HistoryFilters {
     status: string;
     /**
-     * Minimum rating. Named `min_rating` to match the Reading History's query
-     * parameter: it is a floor, where the Reading Log page's `rating` is an exact
-     * match, and one name for both would hide that.
+     * Minimum rating. Named `min_rating` to match the Reading History
+     * endpoint: it is a floor, where the Reading Log endpoint's `rating` is an
+     * exact match, and one name for both would hide that.
      */
     min_rating: number;
     year: string;
