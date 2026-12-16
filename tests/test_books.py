@@ -271,6 +271,7 @@ def test_an_edit_refuses_malformed_author_parts(authenticated_client):
     ):
         resp = authenticated_client.post(f"/api/books/{book['id']}/edit", json={**payload, "author_parts": parts})
         assert resp.status_code == 400, parts
+        assert resp.get_json()["error"] == "author_parts must be a list parallel to authors with matching name parts"
 
 
 def test_an_empty_author_parts_entry_keeps_a_stored_correction(authenticated_client):

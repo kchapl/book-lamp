@@ -638,7 +638,10 @@ def test_api_create_reading_refuses_a_second_open_one_on_the_same_date(authentic
 
     assert first.status_code == 201
     assert second.status_code == 400
-    assert "overlap" in _json(second)["error"]
+    assert _json(second)["error"] == (
+        "a Reading cannot overlap another Reading of the same Book. "
+        "End that Reading, edit it, or choose dates that do not overlap"
+    )
 
     records = storage.get_readings(book_id=book["id"])
     assert len(records) == 1

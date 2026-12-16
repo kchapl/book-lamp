@@ -40,6 +40,9 @@ from book_lamp.utils.reading_status import latest_reading_by_book, with_current_
 logger = logging.getLogger("book_lamp")
 books_bp = Blueprint("books", __name__)
 
+#: Route-owned message for author parts that do not read the payload's Authors.
+AUTHOR_PARTS_ERROR = "author_parts must be a list parallel to authors with matching name parts"
+
 
 def _background_fetch_missing_data(job_id: str, user_id: int):
     """Background task: bulk fetch missing data (covers, metadata) for all books."""
@@ -529,8 +532,8 @@ def api_create_book():
     authors = [name[:200] for name in authors]
     try:
         author_parts = _payload_author_parts(data, authors)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": AUTHOR_PARTS_ERROR}), 400
 
     publish_date = book_data.get("publish_date")
     year = parse_publication_year(str(publish_date) if publish_date else None)
@@ -619,8 +622,8 @@ def api_update_book(book_id: int):
     authors = [name[:200] for name in _payload_authors(data)]
     try:
         author_parts = _payload_author_parts(data, authors)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    except ValueError:
+        return jsonify({"error": AUTHOR_PARTS_ERROR}), 400
 
     if not title or not authors:
         return jsonify({"error": "title and at least one author are required"}), 400
