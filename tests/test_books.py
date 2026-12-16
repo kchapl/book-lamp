@@ -263,14 +263,19 @@ def test_an_edit_refuses_malformed_author_parts(authenticated_client):
         "authors": ["Ludwig van Beethoven"],
     }
 
-    for parts in (
-        {},
-        [],
-        [42],
-        [{"given_names": "Wolfgang", "family_name": "Beethoven"}],
+    for parts, expected_error in (
+        ({}, "author_parts must be a list parallel to authors"),
+        ([], "author_parts must be a list parallel to authors"),
+        ([42], "each author_parts entry must be an object or null"),
+        ([{"given_names": "Ludwig"}], "given names and family name must be written together"),
+        (
+            [{"given_names": "Wolfgang", "family_name": "Beethoven"}],
+            "the name parts do not read the Author's name 'Ludwig van Beethoven'",
+        ),
     ):
         resp = authenticated_client.post(f"/api/books/{book['id']}/edit", json={**payload, "author_parts": parts})
         assert resp.status_code == 400, parts
+        assert resp.get_json()["error"] == expected_error, parts
 
 
 def test_an_empty_author_parts_entry_keeps_a_stored_correction(authenticated_client):

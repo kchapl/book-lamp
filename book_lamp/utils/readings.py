@@ -33,6 +33,11 @@ class ReadingEndDateProblem(ValueError):
     """Raised when a Reading's status and its end date disagree."""
 
 
+#: End-date messages shared by the storage seam and the routes.
+ENDING_READING_NEEDS_END_DATE = "an end date is required when a Reading is {status}"
+IN_PROGRESS_READING_HAS_END_DATE = "an In Progress Reading cannot have an end date"
+
+
 def end_date_problem(status: str, end_date: Optional[str]) -> Optional[str]:
     """Return why this status may not be written with this end date.
 
@@ -40,9 +45,9 @@ def end_date_problem(status: str, end_date: Optional[str]) -> Optional[str]:
         A sentence naming the problem, or ``None`` when the pair is writable.
     """
     if status in ENDING_STATUSES and not end_date:
-        return f"an end date is required when a Reading is {status}"
+        return ENDING_READING_NEEDS_END_DATE.format(status=status)
     if status == IN_PROGRESS_STATUS and end_date:
-        return "an In Progress Reading cannot have an end date"
+        return IN_PROGRESS_READING_HAS_END_DATE
     return None
 
 
@@ -66,6 +71,13 @@ def is_open_reading(reading: Mapping[str, Any]) -> bool:
 #: A Reading may not overlap the Book's other Readings, or start after an open one.
 class ReadingOverlapsAnother(ValueError):
     """Raised when a Reading would overlap another Reading of the same Book."""
+
+
+#: The advice every overlap message ends with, shared by storage and routes.
+READING_OVERLAP_ADVICE = "End that Reading, edit it, or choose dates that do not overlap"
+
+#: Route-owned message for a Reading that overlaps another Reading of the Book.
+READING_OVERLAP_ERROR = f"a Reading cannot overlap another Reading of the same Book. {READING_OVERLAP_ADVICE}"
 
 
 def _day(value: Any) -> Optional[str]:
@@ -155,10 +167,7 @@ def chronology_problem(
         if starts_after_other_end or ends_before_other_start:
             continue
 
-        return (
-            f"a Reading cannot overlap another: {_other_reading(reading)}. "
-            "End that Reading, edit it, or choose dates that do not overlap"
-        )
+        return f"a Reading cannot overlap another: {_other_reading(reading)}. {READING_OVERLAP_ADVICE}"
 
     return None
 
