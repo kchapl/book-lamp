@@ -26,7 +26,15 @@ from book_lamp.utils import (
     sort_books,
     subjects_for_book,
 )
-from book_lamp.utils.authors import display, parse, stated_name_parts
+from book_lamp.utils.authors import (
+    INCOMPLETE_AUTHOR_PARTS_MESSAGE,
+    MISMATCHED_AUTHOR_PARTS_MESSAGE,
+    IncompleteAuthorNameParts,
+    MismatchedAuthorNameParts,
+    display,
+    parse,
+    stated_name_parts,
+)
 from book_lamp.utils.books import (
     cover_is_blank,
     full_title,
@@ -43,8 +51,6 @@ books_bp = Blueprint("books", __name__)
 #: Route-owned messages for author parts that do not read the payload's Authors.
 AUTHOR_PARTS_NOT_PARALLEL = "author_parts must be a list parallel to authors"
 AUTHOR_PARTS_NOT_OBJECT = "each author_parts entry must be an object or null"
-AUTHOR_PARTS_INCOMPLETE = "given names and family name must be written together"
-AUTHOR_PARTS_MISMATCH = "the name parts do not read the Author's name"
 
 
 def _background_fetch_missing_data(job_id: str, user_id: int):
@@ -244,12 +250,12 @@ def _payload_author_parts(data: dict, authors: list[str]) -> tuple[list[dict[str
         if given_names is None and family_name is None:
             parts.append(None)
             continue
-        if given_names is None or family_name is None:
-            return None, AUTHOR_PARTS_INCOMPLETE
         try:
             given_names, family_name = stated_name_parts(name, given_names, family_name)
-        except ValueError:
-            return None, f"{AUTHOR_PARTS_MISMATCH} {name!r}"
+        except IncompleteAuthorNameParts:
+            return None, INCOMPLETE_AUTHOR_PARTS_MESSAGE
+        except MismatchedAuthorNameParts:
+            return None, f"{MISMATCHED_AUTHOR_PARTS_MESSAGE} {name!r}"
         parts.append({"given_names": given_names, "family_name": family_name})
     return parts, None
 

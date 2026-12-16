@@ -6,21 +6,17 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.middleware.csrf import csrf_protect
 from book_lamp.services.storage_factory import get_storage
 from book_lamp.utils.readings import (
-    ReadingEndDateProblem,
+    ENDING_READING_NEEDS_END_DATE,
+    IN_PROGRESS_READING_HAS_END_DATE,
+    READING_OVERLAP_ERROR,
+    MissingEndDateProblem,
     ReadingOverlapsAnother,
+    UnexpectedEndDateProblem,
     end_date_problem,
     rating_problem,
 )
 
 readings_bp = Blueprint("readings", __name__)
-
-#: Route-owned message for a Reading that overlaps another Reading of the same
-#: Book. The route never echoes the text of a caught exception, so an API
-#: response cannot leak internal details.
-READING_OVERLAP_ERROR = (
-    "a Reading cannot overlap another Reading of the same Book. "
-    "End that Reading, edit it, or choose dates that do not overlap"
-)
 
 
 @readings_bp.route("/api/books/<int:book_id>/readings", methods=["POST"])
@@ -61,8 +57,10 @@ def api_create_reading(book_id: int):
         )
         current_app.logger.info(f"READING_CREATED (API): book_id={book_id}, status='{status}'")
         return jsonify(record), 201
-    except ReadingEndDateProblem:
-        return jsonify({"error": end_date_problem(status, end_date)}), 400
+    except MissingEndDateProblem:
+        return jsonify({"error": ENDING_READING_NEEDS_END_DATE.format(status=status)}), 400
+    except UnexpectedEndDateProblem:
+        return jsonify({"error": IN_PROGRESS_READING_HAS_END_DATE}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
@@ -108,8 +106,10 @@ def api_update_reading(reading_id: int):
         )
         current_app.logger.info(f"READING_UPDATED (API): reading_id={reading_id}, status='{status}'")
         return jsonify({"success": True})
-    except ReadingEndDateProblem:
-        return jsonify({"error": end_date_problem(status, end_date)}), 400
+    except MissingEndDateProblem:
+        return jsonify({"error": ENDING_READING_NEEDS_END_DATE.format(status=status)}), 400
+    except UnexpectedEndDateProblem:
+        return jsonify({"error": IN_PROGRESS_READING_HAS_END_DATE}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:

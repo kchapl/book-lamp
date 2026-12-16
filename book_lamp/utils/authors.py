@@ -153,6 +153,19 @@ def name_parts(name: str) -> Optional[Tuple[str, str]]:
     return None
 
 
+#: Messages for a stated name pair that cannot be stored, shared with routes.
+INCOMPLETE_AUTHOR_PARTS_MESSAGE = "given names and family name must be written together"
+MISMATCHED_AUTHOR_PARTS_MESSAGE = "the name parts do not read the Author's name"
+
+
+class IncompleteAuthorNameParts(ValueError):
+    """Raised when only one of a pair of name parts is given."""
+
+
+class MismatchedAuthorNameParts(ValueError):
+    """Raised when a pair of name parts does not compose the Author's name."""
+
+
 def stated_name_parts(
     name: str,
     given_names: Optional[str],
@@ -167,11 +180,11 @@ def stated_name_parts(
     if given_names is None and family_name is None:
         raise ValueError("no name parts were stated")
     if given_names is None or family_name is None:
-        raise ValueError("given names and family name must be written together")
+        raise IncompleteAuthorNameParts(INCOMPLETE_AUTHOR_PARTS_MESSAGE)
 
     given, family = str(given_names).strip(), str(family_name).strip()
     if not given or not family or not parts_match(name, given, family):
-        raise ValueError(f"the name parts do not read the Author's name {name!r}")
+        raise MismatchedAuthorNameParts(f"{MISMATCHED_AUTHOR_PARTS_MESSAGE} {name!r}")
     return (given, family)
 
 
