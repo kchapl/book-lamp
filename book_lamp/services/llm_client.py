@@ -128,6 +128,12 @@ def _validated(raw: Any) -> list[dict[str, str]]:
 
 class LLMClient:
     def __init__(self) -> None:
+        # DSPy's default disk cache is backed by diskcache's pickle store and
+        # writes to ~/.dspy_cache. Recommendations are never cached
+        # (`cache=False` below), so the disk cache adds only a deserialization
+        # risk; disable it for the whole process.
+        dspy.configure_cache(enable_disk_cache=False)
+
         self.api_key = os.environ.get("LLM_API_KEY")
         self.base_url = os.environ.get("LLM_BASE_URL", "https://api.openai.com/v1")
         self.model = os.environ.get("LLM_MODEL", "gpt-4o-mini")

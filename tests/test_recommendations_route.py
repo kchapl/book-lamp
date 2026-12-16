@@ -168,6 +168,20 @@ def test_a_hanging_provider_is_bounded_by_the_client_timeout(monkeypatch):
     assert kwargs["model"] == "openai/gpt-4o-mini"
 
 
+def test_llm_client_disables_dspys_disk_cache(monkeypatch):
+    """DSPy's default pickle disk cache must be off before recommendations run."""
+    import dspy
+
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    from book_lamp.services import llm_client
+
+    with patch("book_lamp.services.llm_client.dspy.LM"):
+        llm_client.LLMClient()
+
+    assert dspy.cache.enable_disk_cache is False
+    assert dspy.cache.disk_cache == {}
+
+
 def _fake_program(return_value=None, error: Exception | None = None):
     """A stand-in for the DSPy program, so no test calls a provider."""
 
