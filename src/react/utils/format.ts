@@ -1,7 +1,7 @@
 /**
  * Shared display formatting.
  *
- * `formatDate` was copied into the reading log and the dashboard; the two copies
+ * `formatDate` was copied into the Reading History and the dashboard; the two copies
  * agreed on the parse guard and the formatting options but not on the wording for
  * an empty date, so the wording is the caller's to pass.
  */

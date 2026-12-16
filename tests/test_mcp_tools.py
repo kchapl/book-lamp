@@ -150,7 +150,7 @@ def test_the_reading_log_is_newest_first(verified) -> None:
     """Newest first by the date the Reading ended, or started when it is open.
 
     So a Reading finished in October outranks one still open that began in the
-    same month — the log's own ordering, which the page shares.
+    same month — the Reading History's own ordering, which the page shares.
     """
     _seed()
 

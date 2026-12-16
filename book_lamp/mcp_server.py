@@ -7,7 +7,7 @@ the sign-in to Google (see ADR-0004).
 
 The server reads as one configured reader — `BOOK_LAMP_USER_EMAIL` — and refuses
 everybody else. Every tool is read-only, so the endpoint has no write path at all
-and a mistake cannot damage the Reading Log.
+and a mistake cannot damage the Reading History.
 
 Run it with `python -m book_lamp.mcp_server`, which needs the `mcp` extra.
 """
@@ -175,7 +175,7 @@ def _a_registration_we_could_have_issued(client_id: str) -> bool:
     Registrations are ``uuid4`` strings (see ``mcp.server.auth.handlers.register``),
     so a UUID is *shaped* like one of ours. Anybody can make a UUID up, so this is
     a shape check and not proof of anything: it only keeps an ID of an entirely
-    different kind out. What protects the reading log is PKCE plus the Google
+    different kind out. What protects the reading history is PKCE plus the Google
     sign-in having to be the configured reader, as it is for any registration.
     """
     try:
@@ -332,7 +332,7 @@ def build_server(auth: Optional[Any] = None, lifespan: Optional[Any] = None) -> 
 
     @server.tool
     def search_books(query: str) -> List[Dict[str, Any]]:
-        """Find Books in the reading log by title, author, ISBN, series or category.
+        """Find Books by title, author, ISBN, series or category.
 
         Use this first when you have a title rather than an ISBN: it returns the
         closest matches and each one's ISBN, which `get_book` takes.

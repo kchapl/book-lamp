@@ -7,7 +7,7 @@
 
 A Reading has two ends: the date it started and the date it ended. The statuses
 that say a Reading has stopped — Completed and Abandoned — therefore describe a
-Reading with a known finish, and the Reading Log renders the second end as
+Reading with a known finish, and the Reading History renders the second end as
 `end_date || 'Present'` on the assumption that one exists when the status says so.
 
 Nothing enforced it, and nothing could have. The create route required a status
@@ -42,7 +42,7 @@ status, not only Completed.
 ## Consequences
 
 - Existing rows are left alone. A Reading completed before this decision has no
-  end date, shows "Present" in the log, and stays that way: the date was never
+  end date, shows "Present" in the Reading History, and stays that way: the date was never
   captured, so there is nothing to backfill and guessing would invent history.
 - The form is repaired as a side effect, because a payload without a start date
   was already refused and the form sent one without either.
@@ -69,5 +69,5 @@ status, not only Completed.
   also stopped, and the importer's own Completed-only fallback was the split this
   decision exists to close.
 - **Backfill existing Completed Readings from their start date.** Rejected: it
-  would record a one-day Reading for every historical book and make the log look
+  would record a one-day Reading for every historical book and make the Reading History look
   more complete than the data is.

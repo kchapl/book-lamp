@@ -39,7 +39,7 @@ whose current record is a planned-only entry has none.
   ignored: it can neither be attributed to a Book nor ordered against its
   siblings. The alternative — keeping it and letting the comparison do something
   arbitrary — hides a data problem instead of surfacing it.
-- The Reading Log's SQL status filter stays a separate copy of the Reading
+- The Reading History's SQL status filter stays a separate copy of the Reading
   Statuses. It is a query rather than a rule and this decision does not reach it.
 
 ## Alternatives considered

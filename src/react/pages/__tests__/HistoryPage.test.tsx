@@ -1,10 +1,11 @@
 /**
- * Readings, the Reading Log as a ledger.
+ * Readings, the Reading History as a ledger.
  *
- * The log is one line per Reading, not one block per Book: a Book read twice has
- * two lines here, because this surface is about what happened. In date order the
- * lines are filed under the month they happened in; the other sorts are left
- * unheaded so a month does not reappear as a heading each time it comes round.
+ * The Reading History is one line per Reading, not one block per Book: a Book
+ * read twice has two lines here, because this surface is about what happened. In
+ * date order the lines are filed under the month they happened in; the other sorts
+ * are left unheaded so a month does not reappear as a heading each time it comes
+ * round.
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,7 +30,7 @@ function reading(overrides: Partial<Reading> & { id: number; book_id: number }):
     };
 }
 
-/** A history response carrying no filters, as the page only renders the log. */
+/** A history response carrying no filters, as the page only renders the history. */
 const response = (records: Reading[]) => ({
     history: records,
     statuses: [],

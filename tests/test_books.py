@@ -69,7 +69,7 @@ def test_add_book_success(mock_session_factory, authenticated_client):
 
 
 def test_books_list_carries_each_books_current_reading(authenticated_client):
-    """A Book card names its outcome without the page joining the Reading Log."""
+    """A Book card names its outcome without the page joining the Reading History."""
     storage = get_storage()
     book = storage.add_book(isbn13="9780306406157", title="Test Book", authors=["Test Author"])
     storage.add_reading(book["id"], "In Progress", "2024-05-01")

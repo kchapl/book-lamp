@@ -22,7 +22,7 @@ def test_get_reading_history_populated(authenticated_client):
         rating=5,
     )
     # A later non-status record, such as one imported as "Plan to read", is not
-    # a Reading in the log. The old Completed Reading still appears, but the
+    # a Reading in the Reading History. The old Completed Reading still appears, but the
     # Book's current record has no Reading Status, so the exhibit must not badge it.
     storage.add_to_reading_list(book["id"])
     storage.add_reading(book_id=book["id"], status="Plan to read", start_date="2023-02-01")
@@ -58,7 +58,7 @@ def test_reading_history_filtering(authenticated_client):
 
 
 def test_reading_history_min_rating_filter(authenticated_client):
-    """The Reading Log's rating filter is a floor, and is sent as `min_rating`.
+    """The Reading History's rating filter is a floor, and is sent as `min_rating`.
 
     The page used to send the same value as `rating`, which this route does not
     read, so the filter never reached the server.

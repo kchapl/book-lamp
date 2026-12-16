@@ -6,7 +6,7 @@ rows written before it may still carry a rating beside 'In Progress' or
 'Abandoned'. The pages hide those ratings, yet the data behind them is still
 read: `filter_reading_log`'s min-rating filter keeps the Reading, `rating_desc`
 sorts by the hidden score, and the MCP tool reports it. Hiding a value that is
-still queried leaves the Reading Log and the API disagreeing about the same row.
+still queried leaves the Reading History and the API disagreeing about the same row.
 
 The repair zeroes the stale value rather than deleting the Reading: the Reading
 is real history, and 0 is what "no rating" already means in the column. Each

@@ -43,7 +43,7 @@ HTTP and sharing the application's PostgreSQL database.
   already be a Book Lamp user; the lookup is read-only, so the server cannot
   create an account by being asked to.
 - **Scope**: the tools are read-only — search Books, read one Book with its
-  Readings, read the Reading Log. The endpoint has no write path at all.
+  Readings, read the Reading History. The endpoint has no write path at all.
 
 ## Consequences
 

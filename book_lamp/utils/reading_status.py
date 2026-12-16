@@ -71,7 +71,7 @@ def latest_reading_by_book(
 
 
 #: The fields of a Current Reading a Book card reads. The rest of the record —
-#: notes, when it was added — belongs to the Reading Log, not to every Book.
+#: notes, when it was added — belongs to the Reading History, not to every Book.
 CURRENT_READING_FIELDS = ("id", "status", "start_date", "end_date", "rating")
 
 
@@ -82,7 +82,7 @@ def with_current_reading(
     """Books carrying the Reading that currently represents each, and how many.
 
     A surface that says how each Book is going — My Books, or a search result —
-    would otherwise have to fetch the whole Reading Log and repeat the rule
+    would otherwise have to fetch the whole Reading History and repeat the rule
     above to answer it. ``current_reading`` is that Reading's own fields, so a
     card can name its outcome and measure it; ``reading_count`` counts every
     Reading the Book has gathered, so a card can say a Book holds more than one

@@ -13,7 +13,7 @@ describe('formatDate', () => {
     });
 
     it("uses the caller's wording for an empty date", () => {
-        // The reading log and the dashboard disagreed on this, which is why it is
+        // The Reading History and the dashboard disagreed on this, which is why it is
         // a parameter rather than a baked-in string.
         expect(formatDate(null)).toBe('—');
         expect(formatDate(undefined)).toBe('—');

@@ -437,13 +437,13 @@ class PostgresStorage:
             for row_raw in rows:
                 row = cast(Dict[str, Any], row_raw)
                 enriched = dict(row)
-                # The Reading Log names a Book by its whole title, the way it
+                # The Reading History names a Book by its whole title, the way it
                 # reads on the cover; the parts stay stored on the Book.
                 enriched["book_title_main"] = row["book_title"]
                 enriched["book_title"] = full_title(row["book_title"], row.get("book_subtitle"))
                 enriched["book_authors"] = [name for name in (row["book_author_names"] or []) if name is not None]
                 enriched["book_author"] = display(enriched["book_authors"])
-                # Postgres hands back date objects; the Reading Log and its
+                # Postgres hands back date objects; the Reading History and its
                 # filters expect the same ISO shape the in-memory adapter stores.
                 for field in ("start_date", "end_date", "created_at"):
                     enriched[field] = iso_date_string(enriched.get(field))

@@ -101,7 +101,7 @@ def normalise_title_pair(
 
 
 def full_title(title: Optional[str], subtitle: Optional[str] = None) -> str:
-    """A Book's whole title, as one string: the form exports and the log use."""
+    """A Book's whole title, as one string: the form exports and the Reading History use."""
     main = str(title or "").strip()
     second = str(subtitle or "").strip()
     return f"{main}: {second}" if main and second else main

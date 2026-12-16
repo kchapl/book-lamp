@@ -5,8 +5,8 @@ Book Lamp's MCP service lets the Gemini apps read a reading history directly: as
 storage, without a form and without an export. It is the same data the app
 shows, read by a model.
 
-The service is read-only. It can answer questions about the Reading Log, one
-Book, or the log; it cannot change anything. That is deliberate — see
+The service is read-only. It can answer questions about the Reading History or
+Books; it cannot change anything. That is deliberate — see
 `docs/adr/0004-an-mcp-server-reads-as-one-reader.md` for why the read path came
 first and the write path is still deferred.
 
@@ -96,7 +96,7 @@ A few behaviours worth knowing, because they shape what you can ask:
   series, publisher, category, publication year, and the Reading's own fields
   (status, rating, dates). Every word in a query has to land somewhere, but a
   word one or two letters out still finds its Book — a misspelling is not an
-  absence. It returns identity fields only, though, so use the Reading Log when
+  absence. It returns identity fields only, though, so use the Reading History when
   you want statuses and ratings back.
 - **A title has to name exactly one Book.** `get_book` with "Dune" refuses when
   several Books match, and hands back the ISBNs to choose from. Naming the author
@@ -139,7 +139,7 @@ data — it changes at most daily, when you log something.
 
 - **Record anything.** "I finished *Project Hail Mary* yesterday, four stars"
   will not be logged. There is no write path at all, so a mistaken call cannot
-  damage the Reading Log — but adding Readings still means using the app
+  damage the Reading History — but adding Readings still means using the app
   (ADR-0004).
 - **Serve anyone but the configured reader.** Any other address gets a refusal.
 - **Show the Reading List.** The queue and the order you put it in are not

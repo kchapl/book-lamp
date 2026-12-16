@@ -9,11 +9,11 @@ import { anchorDate, dayMonthYear, groupedBy, monthYear } from '../utils/reading
 import { IN_PROGRESS_STATUS } from '../utils/status';
 import type { HistoryFilters } from '../types';
 
-/** The reading log's filters, as they appear in the URL. */
+/** The Reading History's filters, as they appear in the URL. */
 const FILTER_KEYS = ['status', 'min_rating', 'year', 'sort'] as const;
 
 /**
- * Readings — the Reading Log as a ledger.
+ * Readings — the Reading History as a ledger.
  *
  * One line per Reading, filed under the month it happened in, the dates in the
  * lead and no covers: a Reading is what happened and how it ended, so the line
@@ -25,7 +25,7 @@ const HistoryPage: React.FC = () => {
     const [searchParams] = useSearchParams();
     const { values, set: setUrlFilters, clear } = useUrlFilters(FILTER_KEYS);
 
-    // The URL holds strings; the log's rating floor is a number on the wire.
+    // The URL holds strings; the history's rating floor is a number on the wire.
     const filters: Partial<HistoryFilters> = {
         status: values.status || undefined,
         min_rating: values.min_rating ? parseInt(values.min_rating) : undefined,
@@ -47,7 +47,7 @@ const HistoryPage: React.FC = () => {
     const hasActiveFilters = values.status || values.min_rating || values.year;
     const sort = values.sort || 'date_desc';
 
-    // Month headings only mean something while the log is in date order: the
+    // Month headings only mean something while the history is in date order: the
     // other sorts would start a new heading each time a month came round again.
     const months = sort.startsWith('date')
         ? groupedBy(history, (reading) => monthYear(anchorDate(reading)))

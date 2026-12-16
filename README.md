@@ -67,7 +67,7 @@ unconfigured, rather than a confusing `401`.
 ## Asking Gemini about your reading
 
 Book Lamp ships a read-only MCP service, so the Gemini apps can answer questions
-about the Reading Log — "what did I finish this year?" — straight from the same
+about the Reading History — "what did I finish this year?" — straight from the same
 storage the app reads.
 
 See **[docs/mcp-service.md](docs/mcp-service.md)** for attaching it to Gemini as
