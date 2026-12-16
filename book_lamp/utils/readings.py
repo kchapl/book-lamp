@@ -190,7 +190,7 @@ def require_rating(status: str, rating: int) -> None:
         raise RatingBeforeCompleted(problem)
 
 
-#: The orders the Reading Log offers, as the page's `sort` parameter names them.
+#: The orders the Reading History offers, as the page's `sort` parameter names them.
 LOG_SORTS = ("date_desc", "date_asc", "rating_desc", "title")
 
 
@@ -200,9 +200,9 @@ def filter_reading_log(
     min_rating: Optional[int] = None,
     year: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
-    """The Reading Log narrowed by the reader's filters.
+    """The Reading History narrowed by the reader's filters.
 
-    The parameters mirror the query string the Reading Log page sends, so the
+    The parameters mirror the query string the Reading History page sends, so the
     page and the MCP tools answer the same question the same way.
 
     Args:
@@ -239,7 +239,7 @@ def sort_reading_log(
     readings: Iterable[Mapping[str, Any]],
     sort_by: str = "date_desc",
 ) -> List[Dict[str, Any]]:
-    """Order the Reading Log, keyed the way the page's `sort` parameter is.
+    """Order the Reading History, keyed the way the page's `sort` parameter is.
 
     An unknown order is left alone rather than raising: the page falls back to
     its default when the parameter is unrecognised.

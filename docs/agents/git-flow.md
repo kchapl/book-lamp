@@ -8,7 +8,7 @@ squash merge into `main`. Nothing is committed to `main` directly.
 1. Branch off an up-to-date `main`:
 
    ```bash
-   git switch -c fix/reading-log-order main
+   git switch -c fix/reading-history-order main
    ```
 
 2. Commit in the repo's Conventional Commits style, the prefix naming the kind of

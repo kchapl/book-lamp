@@ -37,7 +37,7 @@ export interface Book {
     /**
      * The Reading that currently represents the Book (see CONTEXT.md), with the
      * fields a card reads. The list endpoint sends it so a card can name the
-     * outcome without fetching the whole Reading Log; a Book with no Reading
+     * outcome without fetching the whole Reading History; a Book with no Reading
      * carries null.
      */
     current_reading?: CurrentReading | null;
@@ -157,8 +157,8 @@ export interface Stats {
 export interface HistoryFilters {
     status: string;
     /**
-     * Minimum rating. Named `min_rating` to match the Reading Log's query
-     * parameter: it is a floor, where the log page's `rating` is an exact
+     * Minimum rating. Named `min_rating` to match the Reading History's query
+     * parameter: it is a floor, where the Reading Log page's `rating` is an exact
      * match, and one name for both would hide that.
      */
     min_rating: number;

@@ -412,7 +412,7 @@ def api_list_books():
 
     # Each card says where the reader stands with its Book, so the list carries
     # the Current Reading's own fields rather than making every client fetch the
-    # Reading Log and pick the same record again.
+    # Reading History and pick the same record again.
     books = with_current_reading(books, all_records)
 
     return jsonify(

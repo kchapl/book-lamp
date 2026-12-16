@@ -1,4 +1,4 @@
-"""Pure calculations for reading log statistics and dashboard metrics."""
+"""Pure calculations for reading history statistics and dashboard metrics."""
 
 import calendar
 import datetime

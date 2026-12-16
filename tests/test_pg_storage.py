@@ -220,7 +220,7 @@ def test_bulk_import_keeps_a_title_the_reader_kept_whole(pg_storage):
 
 
 def test_reading_history_matches_the_mock_adapter_shape(pg_storage):
-    """Both adapters return ISO dates and the same Book fields for the log."""
+    """Both adapters return ISO dates and the same Book fields for the Reading History."""
     from book_lamp.services.mock_storage import MockStorage
 
     isbn = "9780241181349"

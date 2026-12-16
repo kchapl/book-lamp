@@ -79,7 +79,7 @@ class Book:
 
 @dataclass
 class Reading:
-    """Represents a reading log entry."""
+    """Represents a reading history entry."""
 
     id: Optional[int] = None
     user_id: Optional[int] = None

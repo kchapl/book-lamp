@@ -711,8 +711,8 @@ class MockStorage:
         # Use get_readings to ensure consistency with GoogleSheetsStorage
         records = self.get_readings()
         for record in records:
-            # The reading log view should not show books that are in 'Plan to read' status.
-            # The books in the reading log should be either in progress, completed or abandoned.
+            # The reading history view should not show books that are in 'Plan to read' status.
+            # The books in the reading history should be either in progress, completed or abandoned.
             if record.get("status") not in READING_STATUSES:
                 continue
 

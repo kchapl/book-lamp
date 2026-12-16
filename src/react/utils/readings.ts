@@ -105,8 +105,9 @@ export function readingCountLabel(count: number): string | null {
 /**
  * Group items by a key, keeping the order they arrived in.
  *
- * Only consecutive items share a group: the log arrives in the order the chosen
- * sort asked for, so a month that appears twice was not one stretch of time.
+ * Only consecutive items share a group: the Reading History arrives in the order
+ * the chosen sort asked for, so a month that appears twice was not one stretch of
+ * time.
  */
 export function groupedBy<T>(items: T[], keyOf: (item: T) => string): { key: string; items: T[] }[] {
     const groups: { key: string; items: T[] }[] = [];

@@ -9,7 +9,7 @@ The two sentences to hold in mind:
 - **Material 3 mechanics** — tonal surfaces, elevation, state layers, a shape
   scale, motion tokens. The app is built from the same parts as a modern
   Material product.
-- **The reading room** — the log is an exhibition. Every book is an
+- **The reading room** — the Reading History is an exhibition. Every book is an
   exhibit, mounted on a plinth with a wall label beside it, lit by the lamp.
 
 ## 1. The metaphor
