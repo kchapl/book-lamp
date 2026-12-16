@@ -14,18 +14,13 @@ from book_lamp.utils.readings import (
 
 readings_bp = Blueprint("readings", __name__)
 
-#: Route-owned messages for Reading rule failures. The route never echoes the
-#: text of a caught exception, so an API response cannot leak internal details.
-READING_END_DATE_ERROR = "a Reading's status and end date do not match"
+#: Route-owned message for a Reading that overlaps another Reading of the same
+#: Book. The route never echoes the text of a caught exception, so an API
+#: response cannot leak internal details.
 READING_OVERLAP_ERROR = (
     "a Reading cannot overlap another Reading of the same Book. "
     "End that Reading, edit it, or choose dates that do not overlap"
 )
-
-
-def _end_date_error(status: str, end_date: str | None) -> str:
-    """Route-owned message for a Reading whose status and end date disagree."""
-    return end_date_problem(status, end_date) or READING_END_DATE_ERROR
 
 
 @readings_bp.route("/api/books/<int:book_id>/readings", methods=["POST"])
@@ -67,7 +62,7 @@ def api_create_reading(book_id: int):
         current_app.logger.info(f"READING_CREATED (API): book_id={book_id}, status='{status}'")
         return jsonify(record), 201
     except ReadingEndDateProblem:
-        return jsonify({"error": _end_date_error(status, end_date)}), 400
+        return jsonify({"error": end_date_problem(status, end_date)}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
@@ -114,7 +109,7 @@ def api_update_reading(reading_id: int):
         current_app.logger.info(f"READING_UPDATED (API): reading_id={reading_id}, status='{status}'")
         return jsonify({"success": True})
     except ReadingEndDateProblem:
-        return jsonify({"error": _end_date_error(status, end_date)}), 400
+        return jsonify({"error": end_date_problem(status, end_date)}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
