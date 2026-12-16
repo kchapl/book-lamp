@@ -166,6 +166,11 @@ class MismatchedAuthorNameParts(ValueError):
     """Raised when a pair of name parts does not compose the Author's name."""
 
 
+def author_parts_mismatch_message(name: str) -> str:
+    """The message for name parts that do not compose this Author's name."""
+    return f"{MISMATCHED_AUTHOR_PARTS_MESSAGE} {name!r}"
+
+
 def stated_name_parts(
     name: str,
     given_names: Optional[str],
@@ -184,7 +189,7 @@ def stated_name_parts(
 
     given, family = str(given_names).strip(), str(family_name).strip()
     if not given or not family or not parts_match(name, given, family):
-        raise MismatchedAuthorNameParts(f"{MISMATCHED_AUTHOR_PARTS_MESSAGE} {name!r}")
+        raise MismatchedAuthorNameParts(author_parts_mismatch_message(name))
     return (given, family)
 
 

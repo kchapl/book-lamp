@@ -28,9 +28,9 @@ from book_lamp.utils import (
 )
 from book_lamp.utils.authors import (
     INCOMPLETE_AUTHOR_PARTS_MESSAGE,
-    MISMATCHED_AUTHOR_PARTS_MESSAGE,
     IncompleteAuthorNameParts,
     MismatchedAuthorNameParts,
+    author_parts_mismatch_message,
     display,
     parse,
     stated_name_parts,
@@ -255,7 +255,7 @@ def _payload_author_parts(data: dict, authors: list[str]) -> tuple[list[dict[str
         except IncompleteAuthorNameParts:
             return None, INCOMPLETE_AUTHOR_PARTS_MESSAGE
         except MismatchedAuthorNameParts:
-            return None, f"{MISMATCHED_AUTHOR_PARTS_MESSAGE} {name!r}"
+            return None, author_parts_mismatch_message(name)
         parts.append({"given_names": given_names, "family_name": family_name})
     return parts, None
 
