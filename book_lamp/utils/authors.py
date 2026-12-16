@@ -153,7 +153,9 @@ def name_parts(name: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-#: Messages for a stated name pair that cannot be stored, shared with routes.
+#: Messages for author_parts that cannot be stored, shared with routes.
+AUTHOR_PARTS_NOT_PARALLEL_MESSAGE = "author_parts must be a list parallel to authors"
+AUTHOR_PARTS_NOT_OBJECT_MESSAGE = "each author_parts entry must be an object or null"
 INCOMPLETE_AUTHOR_PARTS_MESSAGE = "given names and family name must be written together"
 MISMATCHED_AUTHOR_PARTS_MESSAGE = "the name parts do not read the Author's name"
 

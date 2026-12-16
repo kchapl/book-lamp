@@ -27,6 +27,8 @@ from book_lamp.utils import (
     subjects_for_book,
 )
 from book_lamp.utils.authors import (
+    AUTHOR_PARTS_NOT_OBJECT_MESSAGE,
+    AUTHOR_PARTS_NOT_PARALLEL_MESSAGE,
     INCOMPLETE_AUTHOR_PARTS_MESSAGE,
     IncompleteAuthorNameParts,
     MismatchedAuthorNameParts,
@@ -47,10 +49,6 @@ from book_lamp.utils.reading_status import latest_reading_by_book, with_current_
 
 logger = logging.getLogger("book_lamp")
 books_bp = Blueprint("books", __name__)
-
-#: Route-owned messages for author parts that do not read the payload's Authors.
-AUTHOR_PARTS_NOT_PARALLEL = "author_parts must be a list parallel to authors"
-AUTHOR_PARTS_NOT_OBJECT = "each author_parts entry must be an object or null"
 
 
 def _background_fetch_missing_data(job_id: str, user_id: int):
@@ -230,13 +228,13 @@ def _payload_author_parts(data: dict, authors: list[str]) -> tuple[list[dict[str
     here, at the edge, rather than stored as a disagreement.
 
     Returns:
-        The parts, or a route-owned error message naming the problem.
+        The parts, or a fixed error message naming the problem.
     """
     raw = data.get("author_parts")
     if raw is None:
         return None, None
     if not isinstance(raw, list) or len(raw) != len(authors):
-        return None, AUTHOR_PARTS_NOT_PARALLEL
+        return None, AUTHOR_PARTS_NOT_PARALLEL_MESSAGE
 
     parts: list[dict[str, str] | None] = []
     for name, item in zip(authors, raw):
@@ -244,7 +242,7 @@ def _payload_author_parts(data: dict, authors: list[str]) -> tuple[list[dict[str
             parts.append(None)
             continue
         if not isinstance(item, dict):
-            return None, AUTHOR_PARTS_NOT_OBJECT
+            return None, AUTHOR_PARTS_NOT_OBJECT_MESSAGE
         given_names = item.get("given_names")
         family_name = item.get("family_name")
         if given_names is None and family_name is None:
