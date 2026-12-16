@@ -40,8 +40,11 @@ from book_lamp.utils.reading_status import latest_reading_by_book, with_current_
 logger = logging.getLogger("book_lamp")
 books_bp = Blueprint("books", __name__)
 
-#: Route-owned message for author parts that do not read the payload's Authors.
-AUTHOR_PARTS_ERROR = "author_parts must be a list parallel to authors with matching name parts"
+#: Route-owned messages for author parts that do not read the payload's Authors.
+AUTHOR_PARTS_NOT_PARALLEL = "author_parts must be a list parallel to authors"
+AUTHOR_PARTS_NOT_OBJECT = "each author_parts entry must be an object or null"
+AUTHOR_PARTS_INCOMPLETE = "given names and family name must be written together"
+AUTHOR_PARTS_MISMATCH = "the name parts do not read the Author's name"
 
 
 def _background_fetch_missing_data(job_id: str, user_id: int):
@@ -213,18 +216,21 @@ def _payload_authors(data: dict) -> list[str]:
     return parse(str(data.get("author", "") or ""))
 
 
-def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str] | None] | None:
+def _payload_author_parts(data: dict, authors: list[str]) -> tuple[list[dict[str, str] | None] | None, str | None]:
     """The given names and family names a payload states beside its Authors.
 
     The list is parallel to `authors`; a null entry leaves that Author to the
     split its name states. A pair that does not compose its name is refused
     here, at the edge, rather than stored as a disagreement.
+
+    Returns:
+        The parts, or a route-owned error message naming the problem.
     """
     raw = data.get("author_parts")
     if raw is None:
-        return None
+        return None, None
     if not isinstance(raw, list) or len(raw) != len(authors):
-        raise ValueError("author_parts must be a list parallel to authors")
+        return None, AUTHOR_PARTS_NOT_PARALLEL
 
     parts: list[dict[str, str] | None] = []
     for name, item in zip(authors, raw):
@@ -232,13 +238,20 @@ def _payload_author_parts(data: dict, authors: list[str]) -> list[dict[str, str]
             parts.append(None)
             continue
         if not isinstance(item, dict):
-            raise ValueError("each author_parts entry must be an object or null")
-        if item.get("given_names") is None and item.get("family_name") is None:
+            return None, AUTHOR_PARTS_NOT_OBJECT
+        given_names = item.get("given_names")
+        family_name = item.get("family_name")
+        if given_names is None and family_name is None:
             parts.append(None)
             continue
-        given_names, family_name = stated_name_parts(name, item.get("given_names"), item.get("family_name"))
+        if given_names is None or family_name is None:
+            return None, AUTHOR_PARTS_INCOMPLETE
+        try:
+            given_names, family_name = stated_name_parts(name, given_names, family_name)
+        except ValueError:
+            return None, f"{AUTHOR_PARTS_MISMATCH} {name!r}"
         parts.append({"given_names": given_names, "family_name": family_name})
-    return parts
+    return parts, None
 
 
 def _book_data_authors(book_data: dict) -> list[str]:
@@ -530,10 +543,9 @@ def api_create_book():
     # The stored name is the one the pair was checked against, so a long name
     # cannot pass validation and then be rejected by the truncated write.
     authors = [name[:200] for name in authors]
-    try:
-        author_parts = _payload_author_parts(data, authors)
-    except ValueError:
-        return jsonify({"error": AUTHOR_PARTS_ERROR}), 400
+    author_parts, author_parts_error = _payload_author_parts(data, authors)
+    if author_parts_error:
+        return jsonify({"error": author_parts_error}), 400
 
     publish_date = book_data.get("publish_date")
     year = parse_publication_year(str(publish_date) if publish_date else None)
@@ -620,10 +632,9 @@ def api_update_book(book_id: int):
     # reduced, so no surface reads the subtitle twice.
     title, subtitle = normalise_title_pair(data.get("title"), data.get("subtitle"), infer_subtitle=False)
     authors = [name[:200] for name in _payload_authors(data)]
-    try:
-        author_parts = _payload_author_parts(data, authors)
-    except ValueError:
-        return jsonify({"error": AUTHOR_PARTS_ERROR}), 400
+    author_parts, author_parts_error = _payload_author_parts(data, authors)
+    if author_parts_error:
+        return jsonify({"error": author_parts_error}), 400
 
     if not title or not authors:
         return jsonify({"error": "title and at least one author are required"}), 400

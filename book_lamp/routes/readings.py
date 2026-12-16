@@ -23,6 +23,11 @@ READING_OVERLAP_ERROR = (
 )
 
 
+def _end_date_error(status: str, end_date: str | None) -> str:
+    """Route-owned message for a Reading whose status and end date disagree."""
+    return end_date_problem(status, end_date) or READING_END_DATE_ERROR
+
+
 @readings_bp.route("/api/books/<int:book_id>/readings", methods=["POST"])
 @authorisation_required
 @csrf_protect
@@ -62,7 +67,7 @@ def api_create_reading(book_id: int):
         current_app.logger.info(f"READING_CREATED (API): book_id={book_id}, status='{status}'")
         return jsonify(record), 201
     except ReadingEndDateProblem:
-        return jsonify({"error": READING_END_DATE_ERROR}), 400
+        return jsonify({"error": _end_date_error(status, end_date)}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
@@ -109,7 +114,7 @@ def api_update_reading(reading_id: int):
         current_app.logger.info(f"READING_UPDATED (API): reading_id={reading_id}, status='{status}'")
         return jsonify({"success": True})
     except ReadingEndDateProblem:
-        return jsonify({"error": READING_END_DATE_ERROR}), 400
+        return jsonify({"error": _end_date_error(status, end_date)}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
