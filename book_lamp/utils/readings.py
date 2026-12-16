@@ -33,14 +33,6 @@ class ReadingEndDateProblem(ValueError):
     """Raised when a Reading's status and its end date disagree."""
 
 
-class MissingEndDateProblem(ReadingEndDateProblem):
-    """Raised when an ended Reading has no end date."""
-
-
-class UnexpectedEndDateProblem(ReadingEndDateProblem):
-    """Raised when an In Progress Reading carries an end date."""
-
-
 #: End-date messages shared by the storage seam and the routes.
 ENDING_READING_NEEDS_END_DATE = "an end date is required when a Reading is {status}"
 IN_PROGRESS_READING_HAS_END_DATE = "an In Progress Reading cannot have an end date"
@@ -62,11 +54,8 @@ def end_date_problem(status: str, end_date: Optional[str]) -> Optional[str]:
 def require_end_date(status: str, end_date: Optional[str]) -> None:
     """Raise :class:`ReadingEndDateProblem` when the pair breaks the rule."""
     problem = end_date_problem(status, end_date)
-    if not problem:
-        return
-    if status in ENDING_STATUSES:
-        raise MissingEndDateProblem(problem)
-    raise UnexpectedEndDateProblem(problem)
+    if problem:
+        raise ReadingEndDateProblem(problem)
 
 
 def is_open_reading(reading: Mapping[str, Any]) -> bool:

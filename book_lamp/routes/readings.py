@@ -6,12 +6,8 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.middleware.csrf import csrf_protect
 from book_lamp.services.storage_factory import get_storage
 from book_lamp.utils.readings import (
-    ENDING_READING_NEEDS_END_DATE,
-    IN_PROGRESS_READING_HAS_END_DATE,
     READING_OVERLAP_ERROR,
-    MissingEndDateProblem,
     ReadingOverlapsAnother,
-    UnexpectedEndDateProblem,
     end_date_problem,
     rating_problem,
 )
@@ -57,10 +53,6 @@ def api_create_reading(book_id: int):
         )
         current_app.logger.info(f"READING_CREATED (API): book_id={book_id}, status='{status}'")
         return jsonify(record), 201
-    except MissingEndDateProblem:
-        return jsonify({"error": ENDING_READING_NEEDS_END_DATE.format(status=status)}), 400
-    except UnexpectedEndDateProblem:
-        return jsonify({"error": IN_PROGRESS_READING_HAS_END_DATE}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
@@ -106,10 +98,6 @@ def api_update_reading(reading_id: int):
         )
         current_app.logger.info(f"READING_UPDATED (API): reading_id={reading_id}, status='{status}'")
         return jsonify({"success": True})
-    except MissingEndDateProblem:
-        return jsonify({"error": ENDING_READING_NEEDS_END_DATE.format(status=status)}), 400
-    except UnexpectedEndDateProblem:
-        return jsonify({"error": IN_PROGRESS_READING_HAS_END_DATE}), 400
     except ReadingOverlapsAnother:
         return jsonify({"error": READING_OVERLAP_ERROR}), 400
     except Exception:
