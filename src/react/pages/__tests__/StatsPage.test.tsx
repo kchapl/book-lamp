@@ -113,7 +113,7 @@ describe('StatsPage reading-status board', () => {
             expect(screen.getByText('The Dispossessed')).toBeInTheDocument();
         });
         expect(screen.getByRole('heading', { name: 'Currently reading' })).toBeInTheDocument();
-        expect(screen.getByText('An Ambiguous Utopia')).toHaveClass('lectern-subtitle');
+        expect(screen.getByText('An Ambiguous Utopia')).toHaveClass('current-reading-subtitle');
         expect(screen.getByText('A Reading Author')).toBeInTheDocument();
     });
 

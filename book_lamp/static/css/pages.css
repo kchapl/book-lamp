@@ -701,13 +701,13 @@
 .as-of .icon svg { width: 18px; height: 18px; }
 
 /* Currently reading — the book(s) currently In Progress */
-.lectern-grid {
+.current-reading-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: var(--bl-space-5);
 }
 
-.lectern {
+.current-reading {
     display: flex;
     gap: var(--bl-space-4);
     padding: var(--bl-space-4);
@@ -721,12 +721,12 @@
                 box-shadow var(--md-sys-motion-duration-medium1) var(--md-sys-motion-easing-standard);
 }
 
-.lectern:hover {
+.current-reading:hover {
     transform: translateY(-3px);
     box-shadow: var(--md-sys-elevation-2);
 }
 
-.lectern-cover {
+.current-reading-cover {
     width: 64px;
     height: 96px;
     object-fit: cover;
@@ -735,7 +735,7 @@
     flex-shrink: 0;
 }
 
-.lectern-placeholder {
+.current-reading-placeholder {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -747,21 +747,21 @@
     flex-shrink: 0;
 }
 
-.lectern-body { display: flex; flex-direction: column; gap: var(--bl-space-2); min-width: 0; }
+.current-reading-body { display: flex; flex-direction: column; gap: var(--bl-space-2); min-width: 0; }
 
-.lectern-body h3 {
+.current-reading-body h3 {
     font-family: var(--bl-font-display);
     font-size: 1.1rem;
     font-weight: 600;
     margin: 0;
 }
 
-.lectern-body p {
+.current-reading-body p {
     margin: 0;
     font-size: var(--md-sys-typescale-body-medium-size);
 }
 
-.lectern-body .lectern-subtitle {
+.current-reading-body .current-reading-subtitle {
     color: var(--md-sys-color-on-surface-variant);
     font-style: italic;
 }

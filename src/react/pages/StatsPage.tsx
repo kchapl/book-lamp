@@ -76,25 +76,25 @@ const StatsPage: React.FC = () => {
                     Currently reading
                 </h2>
                 {currentBooks.length > 0 ? (
-                    <div className="lectern-grid">
+                    <div className="current-reading-grid">
                         {currentBooks.map((book) => {
                             const cover = book.cover_url || book.thumbnail_url;
                             return (
-                                <Link key={book.id} to={`/books/${book.id}`} className="lectern">
+                                <Link key={book.id} to={`/books/${book.id}`} className="current-reading">
                                     {cover ? (
-                                        <img className="lectern-cover" src={cover} alt="" loading="lazy" />
+                                        <img className="current-reading-cover" src={cover} alt="" loading="lazy" />
                                     ) : (
-                                        <span className="lectern-placeholder" aria-hidden="true">
+                                        <span className="current-reading-placeholder" aria-hidden="true">
                                             📖
                                         </span>
                                     )}
-                                    <div className="lectern-body">
+                                    <div className="current-reading-body">
                                         <span className={`status-badge ${statusClass(IN_PROGRESS_STATUS)}`}>
                                             {IN_PROGRESS_STATUS}
                                         </span>
                                         <h3>{book.title}</h3>
                                         {book.subtitle && (
-                                            <p className="lectern-subtitle">{book.subtitle}</p>
+                                            <p className="current-reading-subtitle">{book.subtitle}</p>
                                         )}
                                         <p>{book.author || 'Unknown author'}</p>
                                     </div>
