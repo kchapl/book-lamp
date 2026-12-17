@@ -10,6 +10,7 @@ import AuthorRows from '../components/AuthorRows';
 import { Button, TextField } from '../ui';
 import type { Book, BookMatch } from '../types';
 import { authorsOf, authorRowsFor } from '../utils/authors';
+import { refusalMessage } from '../utils/errors';
 import type { Html5Qrcode } from 'html5-qrcode';
 
 /** One row of the discovery list: the candidate, and what the row shows of it. */
@@ -89,15 +90,6 @@ function describeCandidates(candidates: BookMatch[]): DiscoveredRow[] {
     }
 
     return rows;
-}
-
-/** The API's reason for a 400 refusal, or the caller's friendly fallback. */
-function refusalMessage(err: unknown, fallback: string): string {
-    if (err instanceof Error) {
-        const refusal = /^HTTP 400:\s*(.+)$/.exec(err.message);
-        if (refusal) return refusal[1];
-    }
-    return fallback;
 }
 
 const AddBookPage: React.FC = () => {

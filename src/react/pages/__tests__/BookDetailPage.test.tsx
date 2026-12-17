@@ -24,6 +24,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from '../BookDetailPage';
 import {
+    addToReadingList,
     createReading,
     deleteReading,
     getBookDetail,
@@ -55,6 +56,7 @@ const update = vi.mocked(updateReading);
 const remove = vi.mocked(deleteReading);
 const start = vi.mocked(startReading);
 const removeFromList = vi.mocked(removeFromReadingList);
+const addToList = vi.mocked(addToReadingList);
 
 const BUTTON_SELECTOR =
     'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button';
@@ -682,8 +684,28 @@ describe('BookDetailPage book actions', () => {
 
         fireEvent.click(button(/start reading/i));
 
-        expect(await screen.findByRole('alert')).toHaveTextContent(/cannot overlap/i);
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+            /^a Reading cannot overlap another Reading of the same Book$/
+        );
         expect(detail).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses a friendly fallback when starting a Reading fails for another reason', async () => {
+        start.mockRejectedValueOnce(new Error('HTTP 500: Failed to start reading'));
+        await renderBook(plannedBook);
+
+        fireEvent.click(button(/start reading/i));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(/^Failed to start reading$/);
+    });
+
+    it('uses a friendly fallback when updating the Reading List fails for another reason', async () => {
+        addToList.mockRejectedValueOnce(new Error('Failed to fetch'));
+        await renderBook({ id: 1, title: 'Project Hail Mary', author: 'Andy Weir', readings: [] });
+
+        fireEvent.click(button(/add to reading list/i));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(/^Failed to update the reading list$/);
     });
 
     it('starts a Reading only once while the request is in flight', async () => {

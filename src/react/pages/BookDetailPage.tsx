@@ -12,6 +12,7 @@ import {
 } from '../services/api';
 import AuthorRows from '../components/AuthorRows';
 import { authorRowsFor } from '../utils/authors';
+import { refusalMessage } from '../utils/errors';
 import { Button, Dialog, IconButton, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
@@ -238,7 +239,7 @@ const BookDetailPage: React.FC = () => {
             reload();
         } catch (err) {
             console.error('Failed to toggle reading list:', err);
-            setActionError(err instanceof Error ? err.message : 'Failed to update the reading list');
+            setActionError(refusalMessage(err, 'Failed to update the reading list'));
         }
     };
 
@@ -251,7 +252,7 @@ const BookDetailPage: React.FC = () => {
             reload();
         } catch (err) {
             console.error('Failed to start reading:', err);
-            setActionError(err instanceof Error ? err.message : 'Failed to start reading');
+            setActionError(refusalMessage(err, 'Failed to start reading'));
         } finally {
             setStarting(false);
         }
