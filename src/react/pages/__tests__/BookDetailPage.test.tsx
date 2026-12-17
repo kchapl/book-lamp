@@ -661,6 +661,30 @@ describe('BookDetailPage book actions', () => {
         expect(within(actions).queryByText(/remove from reading list/i)).not.toBeInTheDocument();
         expect(within(actions).queryByText(/^delete$/i)).not.toBeInTheDocument();
     });
+
+    it('still lets a legacy queued Book with an open Reading leave the queue', async () => {
+        const actions = await renderBook({
+            id: 1,
+            title: 'Project Hail Mary',
+            author: 'Andy Weir',
+            is_planned: true,
+            readings: [openReading],
+        });
+
+        expect(within(actions).getByText(/^edit$/i)).toBeInTheDocument();
+        expect(within(actions).getByText(/remove from reading list/i)).toBeInTheDocument();
+        expect(within(actions).queryByText(/start reading/i)).not.toBeInTheDocument();
+    });
+
+    it('shows why starting a Reading was refused instead of failing silently', async () => {
+        start.mockRejectedValueOnce(new Error('HTTP 400: a Reading cannot overlap another Reading of the same Book'));
+        await renderBook(plannedBook);
+
+        fireEvent.click(button(/start reading/i));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(/cannot overlap/i);
+        expect(detail).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('BookDetailPage delete reading', () => {

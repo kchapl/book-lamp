@@ -184,12 +184,6 @@ export async function updateBook(bookId: number, book: Partial<Book>): Promise<v
     });
 }
 
-export async function deleteBook(bookId: number): Promise<void> {
-    await fetchJSON(`${API_BASE}/books/${bookId}/delete`, {
-        method: 'POST',
-    });
-}
-
 export async function searchBooks(query: string): Promise<{
     books: Book[];
     search_query: string;

@@ -128,6 +128,7 @@ const BookDetailPage: React.FC = () => {
     const [editRecordError, setEditRecordError] = useState<string | null>(null);
     const [recordToDelete, setRecordToDelete] = useState<Reading | null>(null);
     const [deleteRecordError, setDeleteRecordError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
 
     const loadBook = async () => {
         if (!bookId) throw new Error('No book id in the route');
@@ -226,6 +227,7 @@ const BookDetailPage: React.FC = () => {
 
     const handleToggleReadingList = async () => {
         if (!bookId || !book) return;
+        setActionError(null);
         try {
             if (book.is_planned) {
                 await removeFromReadingList(Number(bookId));
@@ -235,16 +237,19 @@ const BookDetailPage: React.FC = () => {
             reload();
         } catch (err) {
             console.error('Failed to toggle reading list:', err);
+            setActionError(err instanceof Error ? err.message : 'Failed to update the reading list');
         }
     };
 
     const handleStartReading = async () => {
         if (!bookId) return;
+        setActionError(null);
         try {
             await startReading(Number(bookId));
             reload();
         } catch (err) {
             console.error('Failed to start reading:', err);
+            setActionError(err instanceof Error ? err.message : 'Failed to start reading');
         }
     };
 
@@ -470,9 +475,9 @@ const BookDetailPage: React.FC = () => {
                         >
                             Edit
                         </Button>
-                        {!hasOpenReading && book.is_planned && (
+                        {book.is_planned && (
                             <>
-                                <Button onClick={handleStartReading}>Start Reading</Button>
+                                {!hasOpenReading && <Button onClick={handleStartReading}>Start Reading</Button>}
                                 <Button variant="tonal" icon="bookmark" onClick={handleToggleReadingList}>
                                     Remove from reading list
                                 </Button>
@@ -488,6 +493,11 @@ const BookDetailPage: React.FC = () => {
                             </Button>
                         )}
                     </div>
+                    {actionError && (
+                        <p className="error-message" role="alert">
+                            {actionError}
+                        </p>
+                    )}
 
                     <section className="readings section">
                         <div className="row-between">
