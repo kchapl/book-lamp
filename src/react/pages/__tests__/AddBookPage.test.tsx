@@ -625,6 +625,26 @@ describe('AddBookPage ISBN lookup', () => {
         await waitFor(() => expect(screen.getByText('destination:/books/42')).toBeInTheDocument());
     });
 
+    it('shows why the API refused to add a found Book that is already being read', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+        });
+        create.mockRejectedValueOnce(
+            new Error('HTTP 400: a Book with an open Reading cannot be added to the Reading List')
+        );
+
+        renderPage();
+        await doLookup('9780143127741');
+        fireEvent.click(await screen.findByText(/add this book/i));
+
+        expect(
+            await screen.findByText(/a Book with an open Reading cannot be added to the Reading List/i)
+        ).toBeInTheDocument();
+    });
+
     it('opens the form prefilled when the reader chooses to edit the details', async () => {
         lookup.mockResolvedValue({
             id: 0,
@@ -805,6 +825,27 @@ describe('AddBookPage covers', () => {
                 cover_url: 'https://covers.example/9781529339604-L.jpg',
             })
         );
+    });
+
+    it('shows why the API refused a manually entered Book that is already being read', async () => {
+        lookup.mockResolvedValue(null);
+        create.mockRejectedValueOnce(
+            new Error('HTTP 400: a Book with an open Reading cannot be added to the Reading List')
+        );
+
+        const { container } = renderPage();
+        await doLookup('9780143127741');
+        await waitFor(() => expect(field('title')).toBeInTheDocument());
+        typeInto('title', 'Already Reading');
+        typeInto('author-0', 'Some Author');
+
+        await act(async () => {
+            fireEvent.submit(container.querySelector('.add-book-form') as HTMLFormElement);
+        });
+
+        expect(
+            await screen.findByText(/a Book with an open Reading cannot be added to the Reading List/i)
+        ).toBeInTheDocument();
     });
 
     it('does not send a cover whose lookup answered for the replaced ISBN', async () => {

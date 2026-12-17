@@ -385,7 +385,11 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setIsbnError('Failed to add that book. Edit the details and try again.');
+            setIsbnError(
+                err instanceof Error
+                    ? err.message
+                    : 'Failed to add that book. Edit the details and try again.'
+            );
         } finally {
             setAddingFound(false);
             busyRef.current = false;
@@ -560,7 +564,11 @@ const AddBookPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to add discovered book:', err);
-            setDiscoverError(`Could not add “${candidate.title}” to your Reading List. Please try again.`);
+            setDiscoverError(
+                err instanceof Error
+                    ? err.message
+                    : `Could not add “${candidate.title}” to your Reading List. Please try again.`
+            );
         } finally {
             setAddingCandidate(null);
         }
@@ -648,7 +656,7 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setFormError('Failed to create book');
+            setFormError(err instanceof Error ? err.message : 'Failed to create book');
         } finally {
             setSaving(false);
             busyRef.current = false;

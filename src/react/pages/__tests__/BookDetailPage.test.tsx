@@ -20,7 +20,7 @@
  */
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from '../BookDetailPage';
 import {
@@ -684,6 +684,29 @@ describe('BookDetailPage book actions', () => {
 
         expect(await screen.findByRole('alert')).toHaveTextContent(/cannot overlap/i);
         expect(detail).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts a Reading only once while the request is in flight', async () => {
+        let finishStart: (() => void) | undefined;
+        start.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    finishStart = resolve;
+                })
+        );
+        await renderBook(plannedBook);
+
+        const startButton = button(/start reading/i);
+        fireEvent.click(startButton);
+        fireEvent.click(startButton);
+
+        expect(start).toHaveBeenCalledTimes(1);
+        expect(startButton).toBeDisabled();
+
+        await act(async () => {
+            finishStart?.();
+        });
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
     });
 });
 

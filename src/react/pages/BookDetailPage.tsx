@@ -129,6 +129,7 @@ const BookDetailPage: React.FC = () => {
     const [recordToDelete, setRecordToDelete] = useState<Reading | null>(null);
     const [deleteRecordError, setDeleteRecordError] = useState<string | null>(null);
     const [actionError, setActionError] = useState<string | null>(null);
+    const [starting, setStarting] = useState(false);
 
     const loadBook = async () => {
         if (!bookId) throw new Error('No book id in the route');
@@ -242,7 +243,8 @@ const BookDetailPage: React.FC = () => {
     };
 
     const handleStartReading = async () => {
-        if (!bookId) return;
+        if (!bookId || starting) return;
+        setStarting(true);
         setActionError(null);
         try {
             await startReading(Number(bookId));
@@ -250,6 +252,8 @@ const BookDetailPage: React.FC = () => {
         } catch (err) {
             console.error('Failed to start reading:', err);
             setActionError(err instanceof Error ? err.message : 'Failed to start reading');
+        } finally {
+            setStarting(false);
         }
     };
 
@@ -477,7 +481,11 @@ const BookDetailPage: React.FC = () => {
                         </Button>
                         {book.is_planned && (
                             <>
-                                {!hasOpenReading && <Button onClick={handleStartReading}>Start Reading</Button>}
+                                {!hasOpenReading && (
+                                    <Button onClick={handleStartReading} disabled={starting}>
+                                        Start Reading
+                                    </Button>
+                                )}
                                 <Button variant="tonal" icon="bookmark" onClick={handleToggleReadingList}>
                                     Remove from reading list
                                 </Button>
