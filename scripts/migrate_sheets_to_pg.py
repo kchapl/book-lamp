@@ -16,7 +16,7 @@ from googleapiclient.errors import HttpError
 
 from book_lamp.services.pg_storage import PostgresStorage
 from book_lamp.utils.authors import parse
-from book_lamp.utils.readings import ENDING_STATUSES, RATED_STATUS
+from book_lamp.utils.readings import ENDING_STATUSES, RATED_STATUS, BookHasOpenReading
 
 # Load environment variables from .env file
 load_dotenv()
@@ -357,7 +357,11 @@ def migrate_reading_list(storage: PostgresStorage, rows: List[List[str]], user_i
             if not storage.get_book_by_id(book_id):
                 print(f"SKIP: Book {book_id} not found in books table")
                 continue
-            storage.add_to_reading_list(book_id)
+            try:
+                storage.add_to_reading_list(book_id)
+            except BookHasOpenReading:
+                print(f"SKIP: Book {book_id} is already being read; not adding it to the reading list")
+                continue
             list_added += 1
 
     return list_added
