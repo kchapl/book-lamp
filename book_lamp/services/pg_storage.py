@@ -23,6 +23,8 @@ from book_lamp.utils.books import (
 )
 from book_lamp.utils.readings import (
     IN_PROGRESS_STATUS,
+    READING_LIST_OPEN_READING_ERROR,
+    BookHasOpenReading,
     ReadingOverlapsAnother,
     chronology_problem,
     iso_date_string,
@@ -1007,6 +1009,13 @@ class PostgresStorage:
             ).fetchone()
             if existing:
                 return
+
+            open_reading = conn.execute(
+                "SELECT 1 FROM readings WHERE user_id = %s AND book_id = %s AND status = %s AND end_date IS NULL LIMIT 1",
+                [self.user_id, book_id, IN_PROGRESS_STATUS],
+            ).fetchone()
+            if open_reading:
+                raise BookHasOpenReading(READING_LIST_OPEN_READING_ERROR)
 
             # Get max position
             row_raw = conn.execute(

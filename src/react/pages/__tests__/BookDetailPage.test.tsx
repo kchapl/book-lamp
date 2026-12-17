@@ -23,7 +23,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import BookDetailPage from '../BookDetailPage';
-import { createReading, deleteReading, getBookDetail, updateBook, updateReading } from '../../services/api';
+import {
+    createReading,
+    deleteReading,
+    getBookDetail,
+    removeFromReadingList,
+    startReading,
+    updateBook,
+    updateReading,
+} from '../../services/api';
 import {
     CollectionRevisionProvider,
     useRefreshCollection,
@@ -32,12 +40,12 @@ import {
 vi.mock('../../services/api', () => ({
     getBookDetail: vi.fn(),
     updateBook: vi.fn(),
-    deleteBook: vi.fn(),
     createReading: vi.fn(),
     updateReading: vi.fn(),
     deleteReading: vi.fn(),
     addToReadingList: vi.fn(),
     removeFromReadingList: vi.fn(),
+    startReading: vi.fn(),
 }));
 
 const detail = vi.mocked(getBookDetail);
@@ -45,6 +53,8 @@ const save = vi.mocked(updateBook);
 const create = vi.mocked(createReading);
 const update = vi.mocked(updateReading);
 const remove = vi.mocked(deleteReading);
+const start = vi.mocked(startReading);
+const removeFromList = vi.mocked(removeFromReadingList);
 
 const BUTTON_SELECTOR =
     'md-filled-button, md-filled-tonal-button, md-outlined-button, md-text-button';
@@ -578,6 +588,78 @@ describe('BookDetailPage edit reading', () => {
             expect(field('edit-record-start-date')).not.toBeInTheDocument()
         );
         expect(update).not.toHaveBeenCalled();
+    });
+});
+
+describe('BookDetailPage book actions', () => {
+    const plannedBook = {
+        id: 1,
+        title: 'Project Hail Mary',
+        author: 'Andy Weir',
+        is_planned: true,
+        readings: [],
+    };
+
+    async function renderBook(book: Record<string, unknown>) {
+        detail.mockResolvedValue(book as never);
+        const { container } = renderPage();
+        await waitFor(() =>
+            expect(screen.getByRole('heading', { level: 1, name: String(book.title) })).toBeInTheDocument()
+        );
+        return container.querySelector('.book-actions') as HTMLElement;
+    }
+
+    it('offers Edit, Start Reading and Remove from reading list for a queued Book', async () => {
+        const actions = await renderBook(plannedBook);
+
+        expect(within(actions).getByText(/^edit$/i)).toBeInTheDocument();
+        expect(within(actions).getByText(/start reading/i)).toBeInTheDocument();
+        expect(within(actions).getByText(/remove from reading list/i)).toBeInTheDocument();
+        expect(within(actions).queryByText(/^delete$/i)).not.toBeInTheDocument();
+        expect(screen.queryByText('Delete this book?')).not.toBeInTheDocument();
+    });
+
+    it('starts a Reading from the Book page', async () => {
+        await renderBook(plannedBook);
+
+        fireEvent.click(button(/start reading/i));
+
+        await waitFor(() => expect(start).toHaveBeenCalledWith(1));
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    });
+
+    it('removes the Book from the Reading List from the Book page', async () => {
+        await renderBook(plannedBook);
+
+        fireEvent.click(button(/remove from reading list/i));
+
+        await waitFor(() => expect(removeFromList).toHaveBeenCalledWith(1));
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    });
+
+    it('offers Edit and Add to reading list for a Book not on the Reading List', async () => {
+        const actions = await renderBook({ id: 1, title: 'Project Hail Mary', author: 'Andy Weir', readings: [] });
+
+        expect(within(actions).getByText(/^edit$/i)).toBeInTheDocument();
+        expect(within(actions).getByText(/add to reading list/i)).toBeInTheDocument();
+        expect(within(actions).queryByText(/start reading/i)).not.toBeInTheDocument();
+        expect(within(actions).queryByText(/^delete$/i)).not.toBeInTheDocument();
+    });
+
+    it('offers only Edit for a Book with an open Reading', async () => {
+        const actions = await renderBook({
+            id: 1,
+            title: 'Project Hail Mary',
+            author: 'Andy Weir',
+            is_planned: false,
+            readings: [openReading],
+        });
+
+        expect(within(actions).getByText(/^edit$/i)).toBeInTheDocument();
+        expect(within(actions).queryByText(/start reading/i)).not.toBeInTheDocument();
+        expect(within(actions).queryByText(/add to reading list/i)).not.toBeInTheDocument();
+        expect(within(actions).queryByText(/remove from reading list/i)).not.toBeInTheDocument();
+        expect(within(actions).queryByText(/^delete$/i)).not.toBeInTheDocument();
     });
 });
 

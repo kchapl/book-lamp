@@ -20,7 +20,7 @@ from alembic import command
 from alembic.config import Config
 from book_lamp.services.pg_storage import PostgresStorage
 from book_lamp.utils.authors import parse
-from book_lamp.utils.readings import ReadingOverlapsAnother
+from book_lamp.utils.readings import BookHasOpenReading, ReadingOverlapsAnother
 
 # The compose command is only the first hurdle: whether the runtime can actually
 # start a container is settled by the `podman_services` fixture.
@@ -477,13 +477,22 @@ def test_the_database_index_names_its_rule(pg_storage):
 def test_start_reading_refuses_when_a_reading_is_open(pg_storage):
     book = pg_storage.add_book(isbn13="125", title="Book 1", authors=["Author 1"])
     pg_storage.add_reading(book["id"], "In Progress", "2024-01-01")
-    pg_storage.add_to_reading_list(book["id"])
 
     with pytest.raises(ReadingOverlapsAnother):
         pg_storage.start_reading(book["id"])
 
-    assert [item["book_id"] for item in pg_storage.get_reading_list()] == [book["id"]]
+    assert pg_storage.get_reading_list() == []
     assert len(pg_storage.get_readings(book_id=book["id"])) == 1
+
+
+def test_an_in_progress_book_cannot_be_added_to_the_reading_list(pg_storage):
+    book = pg_storage.add_book(isbn13="127", title="Book 1", authors=["Author 1"])
+    pg_storage.add_reading(book["id"], "In Progress", "2024-01-01")
+
+    with pytest.raises(BookHasOpenReading):
+        pg_storage.add_to_reading_list(book["id"])
+
+    assert pg_storage.get_reading_list() == []
 
 
 def test_an_overlap_through_the_edit_path_is_refused(pg_storage):

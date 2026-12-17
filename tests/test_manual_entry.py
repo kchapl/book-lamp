@@ -70,3 +70,19 @@ def test_manual_entry_existing_isbn_added_to_reading_list(authenticated_client):
     assert response.status_code == 200
     reading_list = storage.get_reading_list()
     assert any(item["book_id"] == book["id"] for item in reading_list)
+
+
+def test_manual_entry_existing_in_progress_isbn_is_not_queued(authenticated_client):
+    """Re-adding an ISBN that is being read does not put it on the reading list."""
+    storage = get_storage()
+    book = storage.add_book(isbn13="9781234567891", title="Being Read", authors=["Author One"])
+    storage.add_reading(book["id"], "In Progress", "2024-01-01")
+
+    response = authenticated_client.post(
+        "/api/books",
+        json={"isbn": "9781234567891", "title": "Being Read", "author": "Author One"},
+    )
+
+    assert response.status_code == 400
+    assert "open Reading" in response.get_json()["error"]
+    assert storage.get_reading_list() == []

@@ -46,6 +46,7 @@ from book_lamp.utils.books import (
 )
 from book_lamp.utils.publishers import publisher_slug
 from book_lamp.utils.reading_status import latest_reading_by_book, with_current_reading, with_reading_status
+from book_lamp.utils.readings import READING_LIST_OPEN_READING_ERROR, BookHasOpenReading
 
 logger = logging.getLogger("book_lamp")
 books_bp = Blueprint("books", __name__)
@@ -485,6 +486,8 @@ def api_create_book():
     if existing:
         try:
             storage.add_to_reading_list(existing["id"])
+        except BookHasOpenReading:
+            return jsonify({"error": READING_LIST_OPEN_READING_ERROR}), 400
         except Exception as exc:
             # A queue that did not happen is a failed request, not a success.
             current_app.logger.warning(

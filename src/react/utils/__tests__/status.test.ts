@@ -3,6 +3,7 @@ import {
     IN_PROGRESS_STATUS,
     READING_LIST_CLASS,
     READING_STATUSES,
+    isOpenReading,
     statusAccentClass,
     statusClass,
 } from '../status';
@@ -48,5 +49,18 @@ describe('statusAccentClass', () => {
     it('follows the same fallback, so the two cannot drift', () => {
         expect(statusAccentClass(undefined)).toBe('is-planned');
         expect(statusAccentClass('Someday')).toBe('is-planned');
+    });
+});
+
+describe('isOpenReading', () => {
+    it('treats an In Progress Reading with no end date as open', () => {
+        expect(isOpenReading({ status: IN_PROGRESS_STATUS })).toBe(true);
+        expect(isOpenReading({ status: IN_PROGRESS_STATUS, end_date: '' })).toBe(true);
+    });
+
+    it('treats an ended status or an In Progress row with an end date as closed', () => {
+        expect(isOpenReading({ status: 'Completed', end_date: '2026-01-02' })).toBe(false);
+        expect(isOpenReading({ status: IN_PROGRESS_STATUS, end_date: '2026-01-02' })).toBe(false);
+        expect(isOpenReading({ status: 'Abandoned' })).toBe(false);
     });
 });

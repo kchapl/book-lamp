@@ -24,8 +24,11 @@ from book_lamp.utils.reading_status import READING_STATUSES
 from book_lamp.utils.readings import (
     IN_PROGRESS_STATUS,
     RATED_STATUS,
+    READING_LIST_OPEN_READING_ERROR,
+    BookHasOpenReading,
     ReadingOverlapsAnother,
     chronology_problem,
+    is_open_reading,
     iso_date_string,
     require_end_date,
     require_rating,
@@ -522,6 +525,8 @@ class MockStorage:
         if any(item["book_id"] == book_id for item in self.reading_list):
             logger.info(f"Book {book_id} is already in the reading list (MockStorage)")
             return
+        if any(reading.get("book_id") == book_id and is_open_reading(reading) for reading in self.readings):
+            raise BookHasOpenReading(READING_LIST_OPEN_READING_ERROR)
         pos = max((item["position"] for item in self.reading_list), default=0) + 1
         self.reading_list.append({"book_id": book_id, "position": pos, "created_at": "2024-01-01T00:00:00"})
         logger.info(f"Successfully added book {book_id} to reading list (MockStorage)")
