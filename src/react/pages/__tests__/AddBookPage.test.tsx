@@ -645,6 +645,25 @@ describe('AddBookPage ISBN lookup', () => {
         ).toBeInTheDocument();
     });
 
+    it('keeps the friendly fallback when adding a found Book fails for another reason', async () => {
+        lookup.mockResolvedValue({
+            id: 0,
+            title: 'The Body Keeps the Score',
+            author: 'Bessel van der Kolk',
+            isbn13: '9780143127741',
+        });
+        create.mockRejectedValueOnce(new Error('HTTP 500: Failed to create book'));
+
+        renderPage();
+        await doLookup('9780143127741');
+        fireEvent.click(await screen.findByText(/add this book/i));
+
+        expect(
+            await screen.findByText(/Failed to add that book\. Edit the details and try again\./)
+        ).toBeInTheDocument();
+        expect(screen.queryByText(/HTTP 500/)).not.toBeInTheDocument();
+    });
+
     it('opens the form prefilled when the reader chooses to edit the details', async () => {
         lookup.mockResolvedValue({
             id: 0,

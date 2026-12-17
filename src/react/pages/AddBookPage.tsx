@@ -91,6 +91,15 @@ function describeCandidates(candidates: BookMatch[]): DiscoveredRow[] {
     return rows;
 }
 
+/** The API's reason for a 400 refusal, or the caller's friendly fallback. */
+function refusalMessage(err: unknown, fallback: string): string {
+    if (err instanceof Error) {
+        const refusal = /^HTTP 400:\s*(.+)$/.exec(err.message);
+        if (refusal) return refusal[1];
+    }
+    return fallback;
+}
+
 const AddBookPage: React.FC = () => {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -385,11 +394,7 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setIsbnError(
-                err instanceof Error
-                    ? err.message
-                    : 'Failed to add that book. Edit the details and try again.'
-            );
+            setIsbnError(refusalMessage(err, 'Failed to add that book. Edit the details and try again.'));
         } finally {
             setAddingFound(false);
             busyRef.current = false;
@@ -565,9 +570,10 @@ const AddBookPage: React.FC = () => {
         } catch (err) {
             console.error('Failed to add discovered book:', err);
             setDiscoverError(
-                err instanceof Error
-                    ? err.message
-                    : `Could not add “${candidate.title}” to your Reading List. Please try again.`
+                refusalMessage(
+                    err,
+                    `Could not add “${candidate.title}” to your Reading List. Please try again.`
+                )
             );
         } finally {
             setAddingCandidate(null);
@@ -656,7 +662,7 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setFormError(err instanceof Error ? err.message : 'Failed to create book');
+            setFormError(refusalMessage(err, 'Failed to create book'));
         } finally {
             setSaving(false);
             busyRef.current = false;
