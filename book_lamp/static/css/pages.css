@@ -682,11 +682,6 @@
     margin-bottom: var(--bl-space-3);
 }
 
-.dashboard-hero .lede {
-    max-width: 52ch;
-    margin: 0;
-}
-
 /* Explicit freshness — the data changes at most daily. */
 .as-of {
     display: inline-flex;
