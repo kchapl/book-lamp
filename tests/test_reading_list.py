@@ -1,4 +1,7 @@
+import pytest
+
 from book_lamp.services.mock_storage import MockStorage
+from book_lamp.utils.readings import BookHasOpenReading
 
 
 def test_reading_list_carries_a_books_subtitle(authenticated_client):
@@ -18,22 +21,46 @@ def test_reading_list_carries_a_books_subtitle(authenticated_client):
     assert response.get_json()["books"][0]["subtitle"] == ("The Greatest Espionage Story of the Cold War")
 
 
-def test_the_queue_marks_a_book_whose_reading_is_already_open(authenticated_client):
+def test_the_queue_marks_a_queued_book_as_not_open(authenticated_client):
     from book_lamp.app import get_storage
 
     storage = get_storage()
     open_book = storage.add_book(isbn13="9780241181347", title="Already Reading", authors=["An Author"])
     waiting_book = storage.add_book(isbn13="9780241181348", title="Waiting", authors=["An Author"])
     storage.add_reading(open_book["id"], "In Progress", "2026-01-01")
-    # Both are queued here; the API has to say which one cannot be started.
-    storage.add_to_reading_list(open_book["id"])
     storage.add_to_reading_list(waiting_book["id"])
 
     response = authenticated_client.get("/api/reading-list")
 
     books = {book["title"]: book for book in response.get_json()["books"]}
-    assert books["Already Reading"]["has_open_reading"] is True
+    assert set(books) == {"Waiting"}
     assert books["Waiting"]["has_open_reading"] is False
+
+
+def test_an_in_progress_book_cannot_be_added_to_the_reading_list():
+    """A Book with an open Reading is being read, not waiting, so it cannot be queued."""
+    storage = MockStorage()
+    book = storage.add_book("3333333333334", "Being Read", "Author")
+    storage.add_reading(book["id"], "In Progress", "2026-01-01")
+
+    with pytest.raises(BookHasOpenReading):
+        storage.add_to_reading_list(book["id"])
+
+    assert storage.get_reading_list() == []
+
+
+def test_the_add_to_reading_list_route_refuses_an_in_progress_book(authenticated_client):
+    from book_lamp.app import get_storage
+
+    storage = get_storage()
+    book = storage.add_book(isbn13="9780241181349", title="Being Read", authors=["An Author"])
+    storage.add_reading(book["id"], "In Progress", "2026-01-01")
+
+    response = authenticated_client.post(f"/api/books/{book['id']}/add-to-reading-list")
+
+    assert response.status_code == 400
+    assert "open Reading" in response.get_json()["error"]
+    assert authenticated_client.get("/api/reading-list").get_json()["books"] == []
 
 
 def test_reading_list_mock_storage():

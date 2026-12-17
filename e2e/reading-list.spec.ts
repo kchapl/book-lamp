@@ -54,16 +54,15 @@ async function queueTwoBooks(page: Page): Promise<void> {
     ]);
 }
 
-test('does not offer to start a Book that is already in progress', async ({ page, request }) => {
-    // The Final Empire is seeded with an open Reading, so queueing it by hand
-    // is the only way it reaches the list; the row must not offer a start.
-    await request.post('/api/books/4/add-to-reading-list');
+test('refuses to queue a Book that is already in progress', async ({ page, request }) => {
+    // The Final Empire is seeded with an open Reading, so it cannot be queued.
+    const response = await request.post('/api/books/4/add-to-reading-list');
+    expect(response.status()).toBe(400);
+    expect(await response.text()).toContain('open Reading');
 
     await page.goto('/reading-list');
-    const row = page.locator('.reading-list-item', { hasText: 'The Final Empire' });
-    // Material Web reports the state on the host's attribute; Playwright's
-    // disabled check only knows native form controls.
-    await expect(row.getByText('Start Reading', { exact: true })).toHaveAttribute('disabled', '');
+    await expect(page.locator('.reading-list-item')).toHaveCount(2);
+    await expect(page.locator('.reading-list-item', { hasText: 'The Final Empire' })).toHaveCount(0);
 });
 
 test('queues a Book, starts reading it, and reorders the queue', async ({ page }) => {

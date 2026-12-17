@@ -68,6 +68,14 @@ def is_open_reading(reading: Mapping[str, Any]) -> bool:
     return reading.get("status") == IN_PROGRESS_STATUS and not reading.get("end_date")
 
 
+class BookHasOpenReading(ValueError):
+    """Raised when a Book with an open Reading is added to the Reading List."""
+
+
+#: Route-owned message for a Book being read that cannot be queued.
+READING_LIST_OPEN_READING_ERROR = "a Book with an open Reading cannot be added to the Reading List"
+
+
 #: A Reading may not overlap the Book's other Readings, or start after an open one.
 class ReadingOverlapsAnother(ValueError):
     """Raised when a Reading would overlap another Reading of the same Book."""

@@ -10,6 +10,7 @@ import AuthorRows from '../components/AuthorRows';
 import { Button, TextField } from '../ui';
 import type { Book, BookMatch } from '../types';
 import { authorsOf, authorRowsFor } from '../utils/authors';
+import { refusalMessage } from '../utils/errors';
 import type { Html5Qrcode } from 'html5-qrcode';
 
 /** One row of the discovery list: the candidate, and what the row shows of it. */
@@ -385,7 +386,7 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setIsbnError('Failed to add that book. Edit the details and try again.');
+            setIsbnError(refusalMessage(err, 'Failed to add that book. Edit the details and try again.'));
         } finally {
             setAddingFound(false);
             busyRef.current = false;
@@ -560,7 +561,12 @@ const AddBookPage: React.FC = () => {
             }
         } catch (err) {
             console.error('Failed to add discovered book:', err);
-            setDiscoverError(`Could not add “${candidate.title}” to your Reading List. Please try again.`);
+            setDiscoverError(
+                refusalMessage(
+                    err,
+                    `Could not add “${candidate.title}” to your Reading List. Please try again.`
+                )
+            );
         } finally {
             setAddingCandidate(null);
         }
@@ -648,7 +654,7 @@ const AddBookPage: React.FC = () => {
             navigate(`/books/${book.id}`);
         } catch (err) {
             console.error('Failed to create book:', err);
-            setFormError('Failed to create book');
+            setFormError(refusalMessage(err, 'Failed to create book'));
         } finally {
             setSaving(false);
             busyRef.current = false;

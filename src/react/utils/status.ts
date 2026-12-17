@@ -79,3 +79,13 @@ export const RATED_STATUS = COMPLETED_STATUS;
 export function endsReading(status: string): boolean {
     return (ENDING_STATUSES as readonly string[]).includes(status);
 }
+
+/**
+ * Whether a Reading is still open.
+ *
+ * Mirrors `is_open_reading` in `book_lamp/utils/readings.py`: an In Progress
+ * Reading with no end date. A legacy In Progress row with an end date is closed.
+ */
+export function isOpenReading(reading: { status?: string; end_date?: string | null }): boolean {
+    return reading.status === IN_PROGRESS_STATUS && !reading.end_date;
+}

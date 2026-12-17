@@ -6,7 +6,9 @@ from book_lamp.middleware.auth import authorisation_required
 from book_lamp.middleware.csrf import csrf_protect
 from book_lamp.services.storage_factory import get_storage
 from book_lamp.utils.readings import (
+    READING_LIST_OPEN_READING_ERROR,
     READING_OVERLAP_ERROR,
+    BookHasOpenReading,
     ReadingOverlapsAnother,
     end_date_problem,
     rating_problem,
@@ -152,6 +154,8 @@ def api_add_to_reading_list(book_id: int):
         storage.add_to_reading_list(book_id)
         current_app.logger.info(f"READING_LIST_ADD (API): book_id={book_id}")
         return jsonify({"success": True})
+    except BookHasOpenReading:
+        return jsonify({"error": READING_LIST_OPEN_READING_ERROR}), 400
     except Exception:
         current_app.logger.exception(f"api_add_to_reading_list: failed for book_id={book_id}")
         return jsonify({"error": "Failed to add to reading list."}), 500
