@@ -49,7 +49,8 @@ def test_api_export_csv_includes_books_readings_and_reading_list(authenticated_c
     )
     storage.add_reading(book["id"], "Completed", "2024-01-01", "2024-01-10", 5)
     storage.add_reading(book["id"], "In Progress", "2025-02-03")
-    storage.add_to_reading_list(book["id"])
+    queued = storage.add_book(isbn13="9780306406158", title="Queued Book", authors=["An Author"])
+    storage.add_to_reading_list(queued["id"])
 
     response = authenticated_client.get("/api/export/csv")
 
@@ -60,18 +61,21 @@ def test_api_export_csv_includes_books_readings_and_reading_list(authenticated_c
     assert response.data.startswith(b"\xef\xbb\xbf")
 
     rows = list(csv.DictReader(io.StringIO(response.data.decode("utf-8-sig"))))
-    assert len(rows) == 2
-    assert rows[0]["ISBN-13"] == "9780306406157"
-    assert rows[0]["Title"] == "Exported Book"
-    assert rows[0]["Author"] == "Jane Doe, John Smith"
-    assert rows[0]["Description"] == "A book for export"
-    assert rows[0]["Reading status"] == "Completed"
-    assert rows[0]["Start date"] == "2024-01-01"
-    assert rows[0]["Rating"] == "5"
-    assert rows[0]["On reading list"] == "Yes"
-    assert rows[0]["Reading list position"] == "1"
-    assert rows[1]["Reading status"] == "In Progress"
-    assert rows[1]["End date"] == ""
+    exported = [row for row in rows if row["Title"] == "Exported Book"]
+    assert len(exported) == 2
+    completed = next(row for row in exported if row["Reading status"] == "Completed")
+    in_progress = next(row for row in exported if row["Reading status"] == "In Progress")
+    assert completed["ISBN-13"] == "9780306406157"
+    assert completed["Author"] == "Jane Doe, John Smith"
+    assert completed["Description"] == "A book for export"
+    assert completed["Start date"] == "2024-01-01"
+    assert completed["Rating"] == "5"
+    assert completed["On reading list"] == "No"
+    assert in_progress["End date"] == ""
+    queued_row = next(row for row in rows if row["Title"] == "Queued Book")
+    assert queued_row["Reading status"] == ""
+    assert queued_row["On reading list"] == "Yes"
+    assert queued_row["Reading list position"] == "1"
 
 
 def test_api_export_csv_escapes_spreadsheet_formulas(authenticated_client):
@@ -696,17 +700,18 @@ def test_api_create_reading_refuses_an_end_date_on_an_open_one(authenticated_cli
 
 
 def test_api_start_reading_refuses_when_another_reading_is_open(authenticated_client):
-    """A refused start leaves the Book queued; nothing is half-started."""
+    """A refused start leaves the queue untouched; nothing is half-started."""
     storage = get_storage()
     book = storage.add_book(isbn13="786", title="B", authors=["A"])
+    other = storage.add_book(isbn13="787", title="Other", authors=["A"])
     storage.add_reading(book["id"], "In Progress", "2024-01-01")
-    storage.add_to_reading_list(book["id"])
+    storage.add_to_reading_list(other["id"])
 
     resp = authenticated_client.post(f"/api/books/{book['id']}/start-reading")
 
     assert resp.status_code == 400
     assert "overlap" in _json(resp)["error"]
-    assert [item["book_id"] for item in storage.get_reading_list()] == [book["id"]]
+    assert [item["book_id"] for item in storage.get_reading_list()] == [other["id"]]
 
 
 def test_api_update_reading_success(authenticated_client):

@@ -3,19 +3,20 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
 import {
     getBookDetail,
     updateBook,
-    deleteBook,
     createReading,
     updateReading,
     deleteReading,
     addToReadingList,
     removeFromReadingList,
+    startReading,
 } from '../services/api';
 import AuthorRows from '../components/AuthorRows';
 import { authorRowsFor } from '../utils/authors';
+import { refusalMessage } from '../utils/errors';
 import { Button, Dialog, IconButton, Select, SelectOption, TextField } from '../ui';
 import { useResource } from '../hooks/useResource';
 import { useCollectionRevision } from '../hooks/useCollectionRevision';
-import { endsReading, RATED_STATUS, statusClass } from '../utils/status';
+import { endsReading, isOpenReading, RATED_STATUS, statusClass } from '../utils/status';
 import { todayIso } from '../utils/format';
 import { draftWithStatus, readingDraft, readingPayload, type ReadingDraft } from '../utils/reading';
 import { seriesPath } from '../utils/series';
@@ -128,7 +129,8 @@ const BookDetailPage: React.FC = () => {
     const [editRecordError, setEditRecordError] = useState<string | null>(null);
     const [recordToDelete, setRecordToDelete] = useState<Reading | null>(null);
     const [deleteRecordError, setDeleteRecordError] = useState<string | null>(null);
-    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [starting, setStarting] = useState(false);
 
     const loadBook = async () => {
         if (!bookId) throw new Error('No book id in the route');
@@ -181,16 +183,6 @@ const BookDetailPage: React.FC = () => {
         }
     };
 
-    const handleDelete = async () => {
-        if (!bookId) return;
-        try {
-            await deleteBook(Number(bookId));
-            navigate('/books');
-        } catch (err) {
-            console.error('Failed to delete book:', err);
-        }
-    };
-
     const handleAddRecord = async () => {
         if (!bookId) return;
         setAddRecordError(null);
@@ -237,6 +229,7 @@ const BookDetailPage: React.FC = () => {
 
     const handleToggleReadingList = async () => {
         if (!bookId || !book) return;
+        setActionError(null);
         try {
             if (book.is_planned) {
                 await removeFromReadingList(Number(bookId));
@@ -246,6 +239,22 @@ const BookDetailPage: React.FC = () => {
             reload();
         } catch (err) {
             console.error('Failed to toggle reading list:', err);
+            setActionError(refusalMessage(err, 'Failed to update the reading list'));
+        }
+    };
+
+    const handleStartReading = async () => {
+        if (!bookId || starting) return;
+        setStarting(true);
+        setActionError(null);
+        try {
+            await startReading(Number(bookId));
+            reload();
+        } catch (err) {
+            console.error('Failed to start reading:', err);
+            setActionError(refusalMessage(err, 'Failed to start reading'));
+        } finally {
+            setStarting(false);
         }
     };
 
@@ -259,6 +268,8 @@ const BookDetailPage: React.FC = () => {
 
     const cover = book.cover_url || book.thumbnail_url;
     const currentStatus = book.latest_status ?? book.readings?.[0]?.status;
+    // A Book being read cannot be on the Reading List, so it offers no queue action.
+    const hasOpenReading = (book.readings ?? []).some(isOpenReading);
     // A Book's Authors are a list; the display string is only a fallback for a
     // payload that predates it. Each name gets its own page.
     const authors = book.authors?.length ? book.authors : book.author ? [book.author] : [];
@@ -469,21 +480,33 @@ const BookDetailPage: React.FC = () => {
                         >
                             Edit
                         </Button>
-                        <Button
-                            variant={book.is_planned ? 'tonal' : 'filled'}
-                            icon="bookmark"
-                            onClick={handleToggleReadingList}
-                        >
-                            {book.is_planned ? 'Remove from reading list' : 'Add to reading list'}
-                        </Button>
-                        <Button
-                            variant="outlined"
-                            className="btn-danger"
-                            onClick={() => setShowDeleteConfirm(true)}
-                        >
-                            Delete
-                        </Button>
+                        {book.is_planned && (
+                            <>
+                                {!hasOpenReading && (
+                                    <Button onClick={handleStartReading} disabled={starting}>
+                                        Start Reading
+                                    </Button>
+                                )}
+                                <Button variant="tonal" icon="bookmark" onClick={handleToggleReadingList}>
+                                    Remove from reading list
+                                </Button>
+                            </>
+                        )}
+                        {!hasOpenReading && !book.is_planned && (
+                            <Button
+                                variant="filled"
+                                icon="bookmark"
+                                onClick={handleToggleReadingList}
+                            >
+                                Add to reading list
+                            </Button>
+                        )}
                     </div>
+                    {actionError && (
+                        <p className="error-message" role="alert">
+                            {actionError}
+                        </p>
+                    )}
 
                     <section className="readings section">
                         <div className="row-between">
@@ -574,26 +597,6 @@ const BookDetailPage: React.FC = () => {
                     </section>
                 </>
             )}
-
-            <Dialog
-                open={showDeleteConfirm}
-                onClose={() => setShowDeleteConfirm(false)}
-                headline="Delete this book?"
-                actions={
-                    <>
-                        <Button variant="text" onClick={() => setShowDeleteConfirm(false)}>
-                            Cancel
-                        </Button>
-                        <Button variant="filled" className="btn-danger" onClick={handleDelete}>
-                            Delete
-                        </Button>
-                    </>
-                }
-            >
-                <p>
-                    This removes “{book.title}” and its reading history. This cannot be undone.
-                </p>
-            </Dialog>
 
             <Dialog
                 open={recordToDelete !== null}

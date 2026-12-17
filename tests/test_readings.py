@@ -185,17 +185,18 @@ def test_the_storage_seam_refuses_an_overlapping_reading() -> None:
     assert len(storage.get_readings(book_id=book["id"])) == 1
 
 
-def test_a_refused_start_leaves_the_book_on_the_reading_list() -> None:
+def test_a_refused_start_leaves_the_reading_list_untouched() -> None:
     storage = MockStorage()
     storage.set_authorised(True)
     book = storage.add_book(isbn13="9780000000002", title="A Book", authors=["An Author"])
+    other = storage.add_book(isbn13="9780000000003", title="Other Book", authors=["An Author"])
     storage.add_reading(book["id"], "In Progress", "2026-01-01")
-    storage.add_to_reading_list(book["id"])
+    storage.add_to_reading_list(other["id"])
 
     with pytest.raises(ReadingOverlapsAnother):
         storage.start_reading(book["id"])
 
-    assert [item["book_id"] for item in storage.get_reading_list()] == [book["id"]]
+    assert [item["book_id"] for item in storage.get_reading_list()] == [other["id"]]
 
 
 def test_a_new_reading_may_start_after_the_open_one_ends() -> None:

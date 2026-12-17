@@ -112,7 +112,6 @@ def test_stats_top_authors_only_completed(authenticated_client):
     storage.add_reading(b3["id"], "Completed", "2023-03-01", "2023-03-10")
     # make sure reading list items also don't affect author counts
     storage.add_to_reading_list(b1["id"])
-    storage.add_to_reading_list(b2["id"])
 
     resp = authenticated_client.get("/api/dashboard")
     assert resp.status_code == 200
