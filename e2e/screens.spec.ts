@@ -43,6 +43,7 @@ test('add a book', async ({ page }) => {
 test('dashboard', async ({ page }) => {
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Your reading at a glance' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Currently reading' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Most-read authors' })).toBeVisible();
     await expectScreenshot(page, 'dashboard.png');
 });

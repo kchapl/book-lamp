@@ -105,7 +105,7 @@ def _test_mode_is_allowed() -> bool:
     TEST_MODE bypasses Google sign-in, so it is only legal in development or
     CI. An explicit production environment wins over both: a production
     process that inherits the flag by accident fails to start rather than
-    opening the reading room to anyone.
+    allowing anyone to sign in.
     """
     environment = os.environ.get("APP_ENV", "").strip().lower()
     if environment in {"production", "prod"}:

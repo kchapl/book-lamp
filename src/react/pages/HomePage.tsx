@@ -35,7 +35,7 @@ const HomePage: React.FC = () => {
     return (
         <div className="home-page page">
             <section className="hero">
-                <p className="eyebrow label-placard">The reading room</p>
+                <p className="eyebrow label-placard">Reading history</p>
                 <h1>Your books.</h1>
                 {isAuthorized ? (
                     <div className="hero-actions">
@@ -48,7 +48,7 @@ const HomePage: React.FC = () => {
                     </div>
                 ) : (
                     <div className="auth-card">
-                        <p>Sign in with Google to open your reading room:</p>
+                        <p>Sign in with Google to open your reading history:</p>
                         <GoogleAuth />
                     </div>
                 )}

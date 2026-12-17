@@ -1,6 +1,6 @@
 /* =============================================================================
    BOOK LAMP — BASE
-   Reset, typography scale, the Reading Room shell, and small utilities.
+   Reset, typography scale, the app shell, and small utilities.
    Requires tokens.css first. See docs/design-language.md.
    ============================================================================= */
 
@@ -89,7 +89,7 @@ button {
 }
 
 /* =============================================================================
-   READING ROOM SHELL
+   APP SHELL
    ============================================================================= */
 
 .app-container {

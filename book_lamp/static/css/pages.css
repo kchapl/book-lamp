@@ -5,7 +5,7 @@
    ============================================================================= */
 
 /* =============================================================================
-   HOME — the entrance to the Reading Room
+   HOME — the entrance to the app
    ============================================================================= */
 
 .home-page {
@@ -705,7 +705,7 @@
 
 .as-of .icon svg { width: 18px; height: 18px; }
 
-/* On the lectern — the book(s) currently In Progress */
+/* Currently reading — the book(s) currently In Progress */
 .lectern-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));

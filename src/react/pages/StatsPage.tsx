@@ -61,12 +61,8 @@ const StatsPage: React.FC = () => {
         <div className="dashboard page">
             <header className="dashboard-hero">
                 <div>
-                    <p className="eyebrow">Reading room</p>
+                    <p className="eyebrow">Dashboard</p>
                     <h1>Your reading at a glance</h1>
-                    <p className="lede">
-                        Every figure below is drawn from your readings — what has been begun,
-                        completed or set aside. Nothing here updates until you add a record.
-                    </p>
                 </div>
                 <p className="as-of" title="The date of your most recent reading">
                     <Icon name="clock" size="sm" />
@@ -74,10 +70,10 @@ const StatsPage: React.FC = () => {
                 </p>
             </header>
 
-            {/* On the lectern — the reading currently under way */}
-            <section className="section" aria-labelledby="lectern-heading">
-                <h2 id="lectern-heading" className="section-heading">
-                    On the lectern
+            {/* Currently reading — the Books with an In Progress Reading */}
+            <section className="section" aria-labelledby="current-reading-heading">
+                <h2 id="current-reading-heading" className="section-heading">
+                    Currently reading
                 </h2>
                 {currentBooks.length > 0 ? (
                     <div className="lectern-grid">
@@ -109,7 +105,7 @@ const StatsPage: React.FC = () => {
                 ) : (
                     <div className="empty-state">
                         <Icon name="bookmark" size="lg" />
-                        <h2>Nothing on the lectern</h2>
+                        <h2>Nothing in progress</h2>
                         <p>
                             No book is currently in progress. Start one from your reading list and it
                             will appear here.
@@ -128,7 +124,7 @@ const StatsPage: React.FC = () => {
                 </h2>
                 <p className="board-note">
                     {statusTotal} {statusTotal === 1 ? 'book carries' : 'books carry'} a reading status.
-                    Books still on the reading list, or not yet begun, are not counted here.
+                    Books without a reading status are not counted here.
                 </p>
                 <div className="status-board">
                     {STATUS_ORDER.map((status) => {

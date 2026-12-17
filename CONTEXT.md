@@ -5,7 +5,7 @@ code, in commits, and in conversation.
 
 Book Lamp is one reader's reading history. It records Readings of Books — what was
 started, finished, abandoned and thought of — not copies the reader owns. The
-museum language (the reading room, exhibits, accession lines) is how that log is
+museum language (exhibits, plinths, placards, accession lines) is how that log is
 presented; see `DESIGN.md`. It is not a claim to ownership.
 
 ## Book

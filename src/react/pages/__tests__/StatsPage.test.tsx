@@ -95,14 +95,14 @@ describe('StatsPage reading-status board', () => {
         expect(link).toHaveAttribute('href', '/series/The%20Expanse');
     });
 
-    it('mounts the books currently in progress on the lectern', async () => {
+    it('shows the books currently in progress under Currently reading', async () => {
         vi.mocked(getBooks).mockResolvedValue({
             books: [
                 {
                     id: 1,
                     title: 'The Dispossessed',
                     subtitle: 'An Ambiguous Utopia',
-                    author: 'A Lectern Author',
+                    author: 'A Reading Author',
                 },
             ],
         } as never);
@@ -112,8 +112,9 @@ describe('StatsPage reading-status board', () => {
         await waitFor(() => {
             expect(screen.getByText('The Dispossessed')).toBeInTheDocument();
         });
+        expect(screen.getByRole('heading', { name: 'Currently reading' })).toBeInTheDocument();
         expect(screen.getByText('An Ambiguous Utopia')).toHaveClass('lectern-subtitle');
-        expect(screen.getByText('A Lectern Author')).toBeInTheDocument();
+        expect(screen.getByText('A Reading Author')).toBeInTheDocument();
     });
 
     it('links an author and a publisher with the same spelling the Book page uses', async () => {
@@ -167,11 +168,22 @@ describe('StatsPage reading-status board', () => {
         expect(note).toHaveTextContent(/counted under every subject/i);
     });
 
-    it('shows an empty lectern when nothing is in progress', async () => {
+    it('shows an empty state when nothing is in progress', async () => {
         renderPage();
 
         await waitFor(() => {
-            expect(screen.getByText(/Nothing on the lectern/)).toBeInTheDocument();
+            expect(screen.getByText('Nothing in progress')).toBeInTheDocument();
         });
+    });
+
+    it('uses plain wording for the dashboard and the status board', async () => {
+        renderPage();
+
+        expect(await screen.findByRole('heading', { name: 'Your reading at a glance' })).toBeInTheDocument();
+        expect(screen.getByText(/Books without a reading status are not counted here/)).toBeInTheDocument();
+        expect(
+            screen.queryByText(/reading room|lectern|Every figure below|still on the reading list/i)
+        ).not.toBeInTheDocument();
+        expect(screen.getByTitle(/most recent reading/i)).toHaveTextContent(/Last entry/);
     });
 });

@@ -38,7 +38,7 @@ describe('Layout navigation', () => {
                         logoutUser: vi.fn(),
                     }}
                 >
-                    <Layout><div>Reading room</div></Layout>
+                    <Layout><div>Page content</div></Layout>
                 </AppContext.Provider>
             </MemoryRouter>
         );
@@ -117,7 +117,7 @@ describe('Layout account menu', () => {
                             logoutUser,
                         }}
                     >
-                        <Layout><div>Reading room</div><RevisionProbe /></Layout>
+                        <Layout><div>Page content</div><RevisionProbe /></Layout>
                     </AppContext.Provider>
                 </CollectionRevisionProvider>
             </MemoryRouter>
